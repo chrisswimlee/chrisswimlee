@@ -932,7 +932,3 @@ html.world-flat .world-years {
   }
 }
 
-/* Only the desktop orbit spins; grids on short and narrow windows do not. */
-.world:not(.is-orbit) .hint-orbit {
-  display: none;
-}

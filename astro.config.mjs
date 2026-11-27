@@ -11,14 +11,15 @@ const preloadGalaxy = () => ({
   hooks: {
     'astro:build:done': async ({ dir, logger }) => {
       const files = await readdir(new URL('_astro/', dir));
-      const chunks = [/^preload-helper\..+\.js$/, /^three\.module\..+\.js$/, /^float\..+\.js$/].map((name) =>
-        files.find((file) => name.test(file)),
-      );
-      if (chunks.some((chunk) => !chunk)) {
-        logger.warn('3D chunks not found; homepage ships without the preload.');
+      const floatChunk = files.find((file) => /^float\..+\.js$/.test(file));
+      if (!floatChunk) {
+        logger.warn('3D float chunk not found; homepage ships without the preload.');
         return;
       }
-      const urls = JSON.stringify(chunks.map((chunk) => `/_astro/${chunk}`));
+      const optional = [/^preload-helper\..+\.js$/, /^three\..+\.js$/]
+        .map((pattern) => files.find((file) => pattern.test(file)))
+        .filter(Boolean);
+      const urls = JSON.stringify([...optional, floatChunk].map((chunk) => `/_astro/${chunk}`));
       const script = `<script>if(!((navigator.connection&&navigator.connection.saveData)||matchMedia('(prefers-reduced-data: reduce)').matches))for(const u of ${urls}){const l=document.createElement('link');l.rel='modulepreload';l.href=u;document.head.append(l)}</script>`;
       const page = new URL('index.html', dir);
       const html = await readFile(page, 'utf8');

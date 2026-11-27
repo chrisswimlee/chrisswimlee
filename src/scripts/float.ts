@@ -8,7 +8,9 @@
  *
  * Click a world and it comes forward: the object holds on the left,
  * the panel opens on the right. Hover lifts a station. The galaxy
- * turns on its own. Nothing is dragged.
+ * turns on its own. On a computer, a sideways swipe or drag spins it;
+ * with a world open, that same swipe slides across to the next one.
+ * Phones stay tap-to-open.
  */
 import * as THREE from 'three';
 
@@ -1273,14 +1275,24 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     }, { passive: true, signal });
     document.documentElement.addEventListener('pointerleave', () => (lean = { x: 0, y: 0 }), { signal });
   }
-  // Desktop orbit: drag to spin the system. It keeps a slow turn of its own
-  // and carries the momentum of a throw.
+  // Sideways drag or trackpad swipe spins the orbit. It keeps a slow turn of
+  // its own and carries the momentum of a throw. A grid (short or narrow
+  // windows) leans with the swipe and settles. With a world open, the swipe
+  // slides that world aside and, if you commit, brings the next one forward.
   // `?orbit=` sets the starting angle in dev and in debug builds, for screenshots.
   let orbit = import.meta.env.DEV || import.meta.env.PUBLIC_GALAXY_DEBUG ? Number(new URLSearchParams(location.search).get('orbit')) || 0 : 0;
   let orbitVel = 0;
   let orbitDir = 1;
   const orbitIdle = 0.000012;
   let drag: { x: number; at: number; moved: number; vel: number } | null = null;
+  let dragged = false;
+  let suppressClick = false;
+  let swipe = 0;
+  let gestureFrames = 0;
+  let peek = 0;
+  let peekHold = 0;
+  let stepLock = 0;
+  let gestureTarget: Element | null = null;
   let orbitGeo: { cx: number; cy: number; rx: number; ry: number; unit: number } | null = null;
   // Opening a world swings it round to face you, with a small overshoot.
   const swings = new Map<string, { at: number; from: number }>();
@@ -1386,15 +1398,17 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     requestAnimationFrame(pinTop);
   }
 
-  function focus(id: string, aspectId?: string, push = true) {
+  function focus(id: string, aspectId?: string, push = true, swingFrom?: number) {
     const floater = floaters.find((item) => item.id === id);
     if (!floater) return;
+    peek = 0;
+    peekHold = 0;
     if (focusId !== id && document.activeElement instanceof HTMLElement && !panelEl.contains(document.activeElement)) {
       returnFocus = document.activeElement;
     }
     if (focusId !== id && !reduced) {
-      // Turn in from the side it was sitting on.
-      swings.set(id, { at: performance.now(), from: floater.home.x < 0 ? -0.95 : 0.95 });
+      // Turn in from the side it was sitting on, or from the swipe that called it here.
+      swings.set(id, { at: performance.now(), from: swingFrom ?? (floater.home.x < 0 ? -0.95 : 0.95) });
     }
     focusId = id;
     hoverId = null;
@@ -1418,6 +1432,8 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   function unfocus(push = true) {
     const wasFocused = focusId !== null || !panelEl.hidden;
     focusId = null;
+    peek = 0;
+    peekHold = 0;
     wake();
     window.clearTimeout(panelHideTimer);
     if (reduced || panelEl.hidden) panelEl.hidden = true;
@@ -1439,6 +1455,11 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   }
 
   root.addEventListener('click', (e) => {
+    if (suppressClick || dragged) {
+      suppressClick = false;
+      dragged = false;
+      return;
+    }
     const el = e.target as Element;
     if (el.closest('[data-close-panel]')) return unfocus();
     const step = el.closest<HTMLElement>('[data-step]');
@@ -1617,49 +1638,236 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     return Math.min(1.4, regionW / span, regionH / span);
   }
 
-  view.addEventListener('pointerdown', (e) => {
+  function wheelPx(delta: number, mode: number) {
+    if (mode === 1) return delta * 16;
+    if (mode === 2) return delta * (root.clientHeight || 800);
+    return delta;
+  }
+
+  // `dx` is finger travel in pixels, rightward positive — the same sign as a drag.
+  function spinByFinger(dx: number, dt: number) {
+    wake(1100);
+    if (deskMode && orbitGeo) {
+      const turn = Math.max(-0.8, Math.min(0.8, dx / orbitGeo.rx));
+      orbit += turn;
+      if (!reduced) {
+        const v = turn / Math.max(dt, 8);
+        orbitVel = Math.max(-0.004, Math.min(0.004, v));
+        if (Math.abs(v) > orbitIdle) orbitDir = Math.sign(v) || orbitDir;
+      }
+      gestureFrames = 18;
+      return;
+    }
+    swipe = Math.max(-0.62, Math.min(0.62, swipe + dx * 0.0024));
+    gestureFrames = 18;
+  }
+
+  function stepFocus(dir: number) {
+    if (!focusId) return;
+    const now = performance.now();
+    if (now < stepLock) return;
+    const current = floaters.find((item) => item.id === focusId);
+    if (!current) return;
+    // Finger slid left (dir +1): pull in whoever is waiting on the right.
+    const want = dir > 0 ? 1 : -1;
+    let best: (typeof floaters)[number] | null = null;
+    let bestScore = Infinity;
+    for (const floater of floaters) {
+      if (floater.id === focusId) continue;
+      const dx = floater.anchor.x - current.anchor.x;
+      if (Math.sign(dx) !== want && Math.abs(dx) > 0.05) continue;
+      const score = Math.abs(dx) + Math.abs(floater.anchor.y - current.anchor.y) * 0.35;
+      if (score < bestScore) {
+        bestScore = score;
+        best = floater;
+      }
+    }
+    if (!best) {
+      const order = [...floaters].sort((a, b) => a.slot - b.slot);
+      const i = order.findIndex((item) => item.id === focusId);
+      best = order[(i + dir + order.length) % order.length] ?? null;
+    }
+    if (!best || best.id === focusId) return;
+    stepLock = now + 480;
+    focus(best.id, undefined, true, dir > 0 ? 0.85 : -0.85);
+    wake(swingMs);
+  }
+
+  function stepAspect(dir: number) {
+    if (!focusId) return;
+    const world = floaters.find((item) => item.id === focusId)?.world;
+    if (!world || world.aspects.length < 2) {
+      stepFocus(dir);
+      return;
+    }
+    const now = performance.now();
+    if (now < stepLock) return;
+    stepLock = now + 420;
+    const next = (aspectIndex + dir + world.aspects.length) % world.aspects.length;
+    renderPanel(world, next, dir);
+    history.replaceState({ float: focusId }, '', `#${world.aspects[next]?.id ?? world.id}`);
+    wake(500);
+  }
+
+  function fromGalaxy(target: EventTarget | null) {
+    if (!(target instanceof Element)) return false;
+    if (target.closest('[data-world-panel], [data-world-rail], a, input, textarea, select')) return false;
+    return true;
+  }
+
+  // Phones and the narrow layout keep the old tap. Swipe is a computer gesture.
+  function onPhone() {
+    return matchMedia('(pointer: coarse)').matches || root.clientWidth <= 800;
+  }
+
+  root.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
+    if (!fromGalaxy(e.target)) return;
+    dragged = false;
+    suppressClick = false;
+    gestureTarget = e.target instanceof Element ? e.target : null;
     press = { x: e.clientX, y: e.clientY };
-    if (deskMode && !focusId) {
-      drag = { x: e.clientX, at: performance.now(), moved: 0, vel: 0 };
-      view.setPointerCapture(e.pointerId);
+    if (onPhone()) return;
+    drag = { x: e.clientX, at: performance.now(), moved: 0, vel: 0 };
+    if (e.target === view) {
+      e.preventDefault();
+      try {
+        view.setPointerCapture(e.pointerId);
+      } catch {
+        // The pointer can already be gone. Moves still bubble while it stays on the page.
+      }
     }
     wake(900);
   }, { signal });
 
-  view.addEventListener('pointermove', (e) => {
-    if (!drag || !orbitGeo) return;
+  root.addEventListener('pointermove', (e) => {
+    if (!drag) return;
     const now = performance.now();
     const dx = e.clientX - drag.x;
     const dt = Math.max(1, now - drag.at);
     drag.moved += Math.abs(dx);
-    if (drag.moved < 5) return;
-    // A near object follows the pointer: its ring is `rx` pixels wide.
-    const turn = dx / orbitGeo.rx;
-    orbit += turn;
-    drag.vel = drag.vel * 0.6 + (turn / dt) * 0.4;
     drag.x = e.clientX;
     drag.at = now;
+    if (drag.moved < 5) return;
     hoverId = null;
     view.style.cursor = 'grabbing';
+    wake(900);
+    if (focusId && press) {
+      peek = Math.max(-150, Math.min(150, e.clientX - press.x));
+      peekHold = now + 80;
+      return;
+    }
+    if (deskMode && orbitGeo) {
+      const turn = dx / orbitGeo.rx;
+      orbit += turn;
+      drag.vel = drag.vel * 0.6 + (turn / dt) * 0.4;
+      return;
+    }
+    swipe = Math.max(-0.5, Math.min(0.5, swipe + dx * 0.0016));
   }, { signal });
 
   const endDrag = () => {
     if (!drag) return;
-    if (drag.moved >= 5) {
+    if (drag.moved >= 5 && !focusId && deskMode) {
       // A pointer that rested before letting go throws nothing.
       const thrown = performance.now() - drag.at < 90 && !reduced ? drag.vel : 0;
       orbitVel = Math.max(-0.004, Math.min(0.004, thrown));
       if (Math.abs(thrown) > orbitIdle) orbitDir = Math.sign(thrown);
-      view.style.cursor = 'grab';
     }
+    if (drag.moved >= 5) view.style.cursor = focusId ? 'pointer' : 'grab';
     drag = null;
   };
-  view.addEventListener('pointerup', endDrag, { signal });
-  view.addEventListener('pointercancel', () => {
+  root.addEventListener('pointerup', (e) => {
+    const movedDrag = drag?.moved ?? 0;
+    endDrag();
+    if (!press) return;
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    const moved = Math.hypot(dx, dy);
+    press = null;
+    const go = gestureTarget?.closest<HTMLElement>('[data-go]');
+    const label = go?.dataset.go && !go.closest('[data-world-panel], [data-world-rail]') ? go.dataset.go : null;
+    // A drag does not always produce a click. Drop the swallow on the next turn
+    // so it only catches the click from this gesture, not the one after it.
+    const swallow = () => {
+      setTimeout(() => {
+        dragged = false;
+        suppressClick = false;
+      }, 0);
+    };
+    if (moved > 10) {
+      // A shaky tap on a name should still open it. A real swipe should not.
+      if (label && moved < 28) {
+        suppressClick = true;
+        swallow();
+        gestureTarget = null;
+        peekHold = 0;
+        focus(label);
+        return;
+      }
+      dragged = true;
+      swallow();
+      gestureTarget = null;
+      if (!onPhone() && focusId && movedDrag >= 5 && Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        peek = 0;
+        peekHold = 0;
+        stepFocus(dx < 0 ? 1 : -1);
+      } else {
+        peekHold = 0;
+      }
+      return;
+    }
+    peekHold = 0;
+    gestureTarget = null;
+    if (go?.dataset.go && !go.closest('[data-world-panel], [data-world-rail]')) {
+      suppressClick = true;
+      swallow();
+      focus(go.dataset.go);
+      return;
+    }
+    if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [data-world-panel], [data-world-rail]')) return;
+    const floater = pick(e.clientX, e.clientY);
+    if (floater) focus(floater.id);
+    else if (focusId) unfocus();
+  }, { signal });
+  root.addEventListener('pointercancel', () => {
     endDrag();
     press = null;
+    gestureTarget = null;
+    peekHold = 0;
   }, { signal });
+
+  // A trackpad swipe is a wheel, not a drag. Horizontal deltas follow the fingers
+  // (natural scrolling: fingers right → negative deltaX → the scene turns right).
+  root.addEventListener('wheel', (e) => {
+    if (onPhone() || e.ctrlKey || e.metaKey) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest('input, textarea, select, [data-world-rail]')) return;
+    const dx = wheelPx(e.deltaX, e.deltaMode);
+    const dy = wheelPx(e.deltaY, e.deltaMode);
+    const onPanel = Boolean(target?.closest('[data-world-panel]'));
+    if (onPanel && Math.abs(dy) >= Math.abs(dx)) return;
+    if (Math.abs(dx) < 0.8 || Math.abs(dx) <= Math.abs(dy)) return;
+    e.preventDefault();
+    const fingerX = -dx;
+    const now = performance.now();
+    if (focusId) {
+      if (now < stepLock) return;
+      peek = Math.max(-150, Math.min(150, peek + fingerX));
+      peekHold = now + 120;
+      wake(700);
+      if (Math.abs(peek) > 110) {
+        const dir = peek < 0 ? 1 : -1;
+        peek = 0;
+        peekHold = 0;
+        if (onPanel) stepAspect(dir);
+        else stepFocus(dir);
+      }
+      return;
+    }
+    // A trackpad flick is a burst of small deltas; give it a little more travel than a 1:1 drag.
+    spinByFinger(fingerX * 1.35, 16);
+  }, { passive: false, signal });
 
   let lastHoverAt = 0;
   view.addEventListener('pointermove', (e) => {
@@ -1674,23 +1882,13 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     if (drag && drag.moved >= 5) return;
     const floater = pick(e.clientX, e.clientY);
     hoverId = floater?.id ?? null;
-    view.style.cursor = floater ? 'pointer' : deskMode ? 'grab' : 'default';
-  }, { signal });
-
-  view.addEventListener('pointerup', (e) => {
-    if (!press) return;
-    const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
-    press = null;
-    if (moved > 10) return;
-    if (e.target instanceof Element && e.target.closest('[data-world-panel], [data-world-rail], a, button')) return;
-    const floater = pick(e.clientX, e.clientY);
-    if (floater) focus(floater.id);
-    else if (focusId) unfocus();
+    view.style.cursor = floater ? 'pointer' : onPhone() ? 'default' : 'grab';
   }, { signal });
 
   view.addEventListener('pointerleave', () => {
+    if (drag) return;
     hoverId = null;
-    view.style.cursor = 'default';
+    view.style.cursor = onPhone() ? 'default' : 'grab';
   }, { signal });
 
   // Pointing at a name lifts its world too, so the two read as one thing.
@@ -2132,8 +2330,11 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       targetPitch = 0;
     }
     const introK = skipEnter || focusId ? 1 : arrive(now, 0);
+    const gesturing = gestureFrames > 0;
+    if (gestureFrames > 0) gestureFrames -= 1;
     if (deskMode) {
-      if (!drag || drag.moved < 5) {
+      const driving = (drag && drag.moved >= 5) || gesturing;
+      if (!driving) {
         const settled = skipEnter || now - born > 2200;
         const idle = !focusId && !hoverId && !reduced && settled ? orbitIdle * orbitDir : 0;
         const dt = Math.min(64, dtk * 16.667);
@@ -2143,6 +2344,8 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       }
       placeOrbit();
     }
+    const drivingGrid = !deskMode && !focusId && ((drag && drag.moved >= 5) || gesturing);
+    if (!drivingGrid) swipe += (0 - swipe) * ease(0.14);
     if (sunGlow) {
       const want = isLight ? 0 : (focusId ? 0.12 : 0.42) * introK;
       sunGlow.mat.opacity += (want - sunGlow.mat.opacity) * ease(0.08);
@@ -2151,8 +2354,11 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     yaw += (targetYaw - yaw) * ease(focusId ? 0.14 : 0.06);
     pitch += (targetPitch - pitch) * ease(focusId ? 0.14 : 0.06);
     rim.intensity += (((document.documentElement.dataset.theme === 'light' ? 0.28 : 0.55) * (focusId ? 1.35 : 1)) - rim.intensity) * ease(0.08);
-    galaxy.rotation.y = yaw;
+    galaxy.rotation.y = yaw + (deskMode || focusId ? 0 : swipe);
     galaxy.rotation.x = pitch;
+    const spinV = drag && drag.moved >= 5 && deskMode && !focusId ? drag.vel : orbitVel;
+    const bankTarget = deskMode && !focusId && !reduced ? Math.max(-0.1, Math.min(0.1, spinV * 42)) : 0;
+    galaxy.rotation.z += (bankTarget - galaxy.rotation.z) * ease(0.18);
     camera.position.z += (targetDist - camera.position.z) * ease(0.08);
     // The sky flies in on arrival and rushes past a little when a world opens.
     const skyZ = focusId ? 2.6 : -(1 - introK) * 9;
@@ -2166,6 +2372,12 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     else lookTo.set(0, deskMode ? restLookY : 0, 0);
     look.lerp(lookTo, ease(0.12));
     camera.lookAt(look);
+    if (!focusId) peek = 0;
+    else if (now > peekHold) {
+      peek += (0 - peek) * ease(0.22);
+      if (Math.abs(peek) < 0.5) peek = 0;
+    }
+    const slideX = focusId && peek ? (peek / Math.max(root.clientWidth, 1)) * stageFrustum().w : 0;
 
     for (const floater of floaters) {
       const k = skipEnter || focusId ? 1 : arrive(now, enterAt.get(floater.id) ?? 0);
@@ -2200,7 +2412,8 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
         const drift = reduced || inspecting ? 0 : focusId ? 0.08 : hovering ? 0.35 : 1;
         const fx = Math.sin(t * 0.4 + floater.phase) * 0.16 * drift;
         const fy = Math.cos(t * 0.33 + floater.phase * 1.3) * 0.13 * drift + (hovering ? 0.14 : 0);
-        floater.group.position.set(floater.anchor.x + fx, floater.anchor.y + fy, floater.anchor.z);
+        const nudge = inspecting ? slideX : !deskMode && !focusId ? swipe * 3.4 : 0;
+        floater.group.position.set(floater.anchor.x + fx + nudge, floater.anchor.y + fy, floater.anchor.z);
       }
       const drift = reduced || inspecting || k < 1 ? 0 : focusId ? 0.08 : hovering ? 0.35 : 1;
       let wantScale = inspecting ? inspectScale(floater.span) : hovering ? floater.homeScale * 1.06 : focusId ? floater.homeScale * 0.7 : floater.homeScale;

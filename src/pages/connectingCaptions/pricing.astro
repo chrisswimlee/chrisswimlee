@@ -277,19 +277,46 @@ const questions = [
   </main>
 </Layout>
 
-<script is:inline src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
 <script is:inline define:vars={{ paddleToken, personalPriceId, launchDiscountCode }}>
-  // Opens Paddle's checkout over the page. Without Paddle.js the link falls back to email.
-  try {
-    if (window.Paddle) window.Paddle.Initialize({ token: paddleToken });
-  } catch (_) {}
+  // Lazy-loads Paddle.js only when opening checkout (matching our privacy policy).
+  // If Paddle fails to load, falls back to the mailto link.
+  let paddlePromise = null;
+  const loadPaddle = () => {
+    if (window.Paddle && window.Paddle.Checkout) return Promise.resolve(window.Paddle);
+    if (paddlePromise) return paddlePromise;
+    paddlePromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.paddle.com/paddle/v2/paddle.js';
+      script.async = true;
+      script.onload = () => {
+        try {
+          if (!window.Paddle || !window.Paddle.Checkout) return reject(new Error('Paddle unavailable'));
+          window.Paddle.Initialize({ token: paddleToken });
+          resolve(window.Paddle);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      script.onerror = () => reject(new Error('Failed to load Paddle'));
+      document.head.appendChild(script);
+    });
+    return paddlePromise;
+  };
+
   document.querySelectorAll('[data-paddle-buy]').forEach((link) => {
     link.addEventListener('click', (event) => {
-      if (!window.Paddle || !window.Paddle.Checkout) return;
       event.preventDefault();
-      const options = { items: [{ priceId: personalPriceId, quantity: 1 }] };
-      if (launchDiscountCode) options.discountCode = launchDiscountCode;
-      window.Paddle.Checkout.open(options);
+      const href = link.getAttribute('href');
+      loadPaddle()
+        .then((paddle) => {
+          const options = { items: [{ priceId: personalPriceId, quantity: 1 }] };
+          if (launchDiscountCode) options.discountCode = launchDiscountCode;
+          paddle.Checkout.open(options);
+        })
+        .catch(() => {
+          paddlePromise = null;
+          if (href) window.location.href = href;
+        });
     });
   });
 </script>

@@ -1,7 +1,6 @@
 import type { ImageMetadata } from 'astro';
 import chrisPhoto from '../assets/chris.jpg';
 import connectingCaptionsShot from '../assets/work/connectingCaptions.jpg';
-import connectingCaptionsHomeShot from '../assets/work/connectingCaptions-home.jpg';
 import d22sosoShot from '../assets/work/d22soso.jpg';
 import deskbreakShot from '../assets/work/deskbreak.jpg';
 import haiteduShot from '../assets/work/haitedu.jpg';
@@ -398,7 +397,6 @@ export const connectingCaptions = {
     'Live subtitles for macOS, translated on your machine. Download the latest release.',
   repo: 'https://github.com/chrisswimlee/connectingCaptions',
   image: connectingCaptionsShot,
-  homeImage: connectingCaptionsHomeShot,
   langs: ['Korean', 'English', 'Thai', 'Japanese'],
   brew: [
     'brew tap chrisswimlee/connectingcaptions',
@@ -933,7 +931,7 @@ export const competitive = [
 ];
 
 export const skills = {
-  Languages: ['Java', 'Python', 'Swift', 'SQL', 'JavaScript', 'C++', 'C#'],
+  Languages: ['Java', 'Python', 'Swift', 'TypeScript', 'JavaScript', 'C++', 'C#'],
   'AI & ML': ['PyTorch', 'TensorFlow', 'Scikit-Learn', 'LangChain', 'NumPy', 'Quantitative modeling'],
   Data: ['SQL', 'Apache Kafka'],
   Delivery: ['Docker', 'GitLab CI/CD', 'Git'],

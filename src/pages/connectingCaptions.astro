@@ -4,7 +4,7 @@ import Layout from '../layouts/Layout.astro';
 import VantaFog from '../components/VantaFog.astro';
 import theaterShot from '../assets/work/connectingCaptions-theater.jpg';
 import languagesShot from '../assets/work/connectingCaptions-languages.jpg';
-import { commercialLicense, connectingCaptions, releaseDownload, site, storyPath } from '../data/site';
+import { captionsPricing, commercialLicense, connectingCaptions, releaseDownload, site, storyPath } from '../data/site';
 
 const brew = connectingCaptions.brew.join('\n');
 const share = await getImage({
@@ -27,8 +27,29 @@ const appJsonLd = {
   installUrl: releaseDownload.page,
   softwareRequirements: 'Microphone access. Theater streaming needs Apple Silicon.',
   license: 'https://www.gnu.org/licenses/gpl-3.0.html',
-  isAccessibleForFree: true,
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  offers: [
+    {
+      '@type': 'Offer',
+      name: '14-day free trial (and GPLv3 source)',
+      price: '0',
+      priceCurrency: 'USD',
+      url: new URL(connectingCaptions.path, site.url).href,
+    },
+    {
+      '@type': 'Offer',
+      name: 'Personal key (up to 2 Macs, one-time)',
+      price: String(captionsPricing.personal.regular),
+      priceCurrency: 'USD',
+      url: new URL('/connectingCaptions/pricing/', site.url).href,
+    },
+    {
+      '@type': 'Offer',
+      name: 'Work license (per Mac / year, 5 Mac minimum)',
+      price: String(captionsPricing.work.perMac),
+      priceCurrency: 'USD',
+      url: new URL(commercialLicense.path, site.url).href,
+    },
+  ],
   image: new URL(connectingCaptions.image.src, site.url).href,
   codeRepository: connectingCaptions.repo,
   author: { '@type': 'Person', name: site.legalName, url: site.url },
@@ -57,6 +78,7 @@ const appJsonLd = {
         <p class="project-langs">{connectingCaptions.langs.join(' · ')}</p>
         <div class="hero-actions">
           <a class="btn btn-solid" href={releaseDownload.href}>Download Connecting Captions</a>
+          <a class="btn" href="/connectingCaptions/pricing/">Pricing</a>
           <a class="btn" href={commercialLicense.path}>{commercialLicense.cta}</a>
           <a class="btn btn-text" href={connectingCaptions.repo} target="_blank" rel="noopener noreferrer">GitHub</a>
           <a class="btn btn-text" href={storyPath('connectingCaptions')}>How it was built</a>
@@ -142,7 +164,8 @@ const appJsonLd = {
         ))}
       </ul>
       <div class="hero-actions">
-        <a class="btn btn-solid" href={commercialLicense.path}>{commercialLicense.cta}</a>
+        <a class="btn btn-solid" href="/connectingCaptions/pricing/">Compare editions &amp; pricing</a>
+        <a class="btn" href={commercialLicense.path}>{commercialLicense.cta}</a>
         <a class="btn" href={commercialLicense.href}>{commercialLicense.emailCta}</a>
       </div>
     </section>

@@ -90,7 +90,7 @@ const isCurrent = (href: string) => !href.includes('#') && (href === '/' ? path 
   }
 
   brand?.addEventListener('click', (e) => {
-    if (location.pathname !== '/' && !document.querySelector('[data-sys]')) return;
+    if (location.pathname !== '/') return;
     e.preventDefault();
     setOpen(false);
     if (document.querySelector('[data-world]')) {

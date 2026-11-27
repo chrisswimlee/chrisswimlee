@@ -304,23 +304,6 @@ p {
     0 12px 32px -14px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
-.fx-play {
-  cursor: grab;
-  transform-style: preserve-3d;
-}
-
-@media (pointer: fine) {.fx-play
-  {
-    touch-action: none;
-  }
-}
-
-.fx-play.is-held {
-  cursor: grabbing;
-  z-index: 5;
-  transition: none;
-}
-
 .fx-progress {
   position: fixed;
   top: 0;
@@ -2338,24 +2321,128 @@ html[data-theme='light'] .nav-theme .to-dark {
   .section-head .note {
     animation: none !important;
     transition: none;
-  }.fx-grain
-  {
+  }  .fx-grain {
     display: none;
   }
 
-  .fx-play {
-    transform: none !important;
-    transition: none;
+  .vanta-fog::before {
+    animation: none;
   }
 }
 
 @media print {
   @page {
-    margin: 12mm 14mm;
+    margin: 9mm 11mm;
   }
 
   .resume-page {
-    padding-top: 0 !important;
+    padding: 0 !important;
+    font-size: 8.8pt;
+    line-height: 1.32;
+  }
+
+  .resume-top {
+    margin-bottom: 0.55rem;
+    align-items: baseline;
+    gap: 1rem;
+  }
+
+  .resume-top h1 {
+    font-size: 21pt;
+    line-height: 1;
+  }
+
+  .resume-meta {
+    font-size: 8.2pt;
+    text-align: right;
+  }
+
+  .resume-meta p {
+    margin: 0.08rem 0;
+  }
+
+  .resume-block {
+    padding: 0.45rem 0;
+  }
+
+  .resume-block h2 {
+    font-size: 7.2pt;
+    margin-bottom: 0.32rem;
+  }
+
+  .resume-block h3 {
+    margin: 0.4rem 0 0.15rem;
+  }
+
+  .resume-copy {
+    max-width: none;
+    margin: 0;
+  }
+
+  .resume-copy-gap {
+    margin-top: 0.28rem;
+  }
+
+  .resume-page .role {
+    grid-template-columns: 118px 1fr;
+    gap: 0.12rem 0.9rem;
+    padding: 0.36rem 0;
+    break-inside: avoid;
+  }
+
+  .resume-page .role h3 {
+    font-size: 10pt;
+    margin: 0;
+  }
+
+  .resume-page .role .company,
+  .resume-page .role-note,
+  .resume-page .when {
+    font-size: 8.2pt;
+    margin: 0;
+  }
+
+  .resume-page .role ul {
+    margin: 0.2rem 0 0;
+    padding-left: 1rem;
+  }
+
+  .resume-page .role li + li {
+    margin-top: 0.1rem;
+  }
+
+  .resume-page .skill-block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.45rem;
+  }
+
+  .resume-page .skill-block + .skill-block {
+    margin-top: 0.2rem;
+  }
+
+  .resume-page .skill-block h3 {
+    margin: 0;
+    min-width: 94px;
+    font-size: 7.2pt;
+  }
+
+  .resume-page .tags {
+    gap: 0.16rem 0.3rem;
+  }
+
+  .resume-page .tag {
+    font-size: 7.2pt;
+    padding: 0.06rem 0.36rem;
+  }
+
+  .resume-list {
+    margin-top: 0.2rem;
+  }
+
+  .resume-list li + li {
+    margin-top: 0.16rem;
   }
 
   :root {
@@ -2471,7 +2558,7 @@ html[data-theme='light'] .spot::after {
   translate: calc(var(--mag-x, 0) * 1px) calc(var(--mag-y, 0) * 1px);
 }
 
-/* Vanta FOG behind the top of the Connecting Captions page */
+/* Atmospheric fog behind the top of the Connecting Captions page (pure CSS) */
 .vanta-fog {
   position: absolute;
   top: 0;
@@ -2480,22 +2567,41 @@ html[data-theme='light'] .spot::after {
   height: min(100vh, 860px);
   z-index: 0;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 1400ms var(--ease-buoy);
+  overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, #000 35%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 35%, transparent 100%);
 }
 
-.vanta-fog.is-on {
-  opacity: 0.6;
+.vanta-fog::before {
+  content: '';
+  position: absolute;
+  inset: -25%;
+  opacity: 0.65;
+  background:
+    radial-gradient(52% 48% at 24% 26%, rgba(27, 53, 112, 0.85), transparent 72%),
+    radial-gradient(46% 42% at 76% 22%, rgba(90, 63, 18, 0.65), transparent 70%),
+    radial-gradient(60% 54% at 52% 48%, rgba(7, 19, 46, 0.9), transparent 76%);
+  filter: blur(48px);
+  transform-origin: 50% 35%;
+  animation: vanta-fog-drift 22s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
-html[data-theme='light'] .vanta-fog.is-on {
-  opacity: 0.75;
+html[data-theme='light'] .vanta-fog::before {
+  opacity: 0.8;
+  background:
+    radial-gradient(52% 48% at 24% 26%, rgba(196, 210, 234, 0.92), transparent 72%),
+    radial-gradient(46% 42% at 76% 22%, rgba(233, 220, 192, 0.85), transparent 70%),
+    radial-gradient(60% 54% at 52% 48%, rgba(246, 244, 238, 0.8), transparent 76%);
 }
 
-.vanta-fog canvas {
-  pointer-events: none;
+@keyframes vanta-fog-drift {
+  0% {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(3%, 2%, 0) scale(1.06);
+  }
 }
 
 /* Scene pages (the galaxy): the canvas fills the viewport; chrome is hidden. */
