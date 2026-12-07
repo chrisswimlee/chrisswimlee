@@ -1405,6 +1405,45 @@ html[data-theme='light'] .nav-theme .to-dark {
   max-width: 36ch;
 }
 
+.book-page {
+  max-width: 56rem;
+  padding: 4.5rem 0 6rem;
+}
+
+.book-page h1 {
+  margin: 0.45rem 0 1rem;
+  font-family: var(--display);
+  font-size: clamp(2.6rem, 6vw, 4.2rem);
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: -0.04em;
+  line-height: 0.94;
+}
+
+.book-page h1 em {
+  color: var(--warm);
+}
+
+.book-copy {
+  max-width: 42ch;
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+
+.book-frame {
+  display: block;
+  width: 100%;
+  height: 760px;
+  margin-top: 1.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: #fff;
+}
+
+.book-aside {
+  margin-top: 0.9rem;
+}
+
 .resume-page {
   position: relative;
   z-index: 1;
@@ -2061,8 +2100,13 @@ html[data-theme='light'] .nav-theme .to-dark {
     gap: 0.7rem;
   }
 
-  .missing {
+  .missing,
+  .book-page {
     padding: 3.2rem 0 5rem;
+  }
+
+  .book-frame {
+    height: 820px;
   }
 }
 

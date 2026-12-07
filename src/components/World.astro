@@ -76,7 +76,10 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
     </figure>
     <h1>{nameLead}<em>{overview.accent}</em>{nameTail}</h1>
     <p class="world-intro-lede">{overview.lede}</p>
-    <a class="btn btn-solid world-intro-hire" href="/hire/">Hiring? See my technical work</a>
+    <div class="world-intro-actions">
+      <a class="btn btn-solid world-intro-hire" href="/hire/">Hiring? See my technical work</a>
+      <a class="btn world-intro-book" href="/book/">Book a call</a>
+    </div>
   </div>
 
   <p class="world-intro-hint"><span class="hint-fine">Swipe to spin · Click a world to open it</span><span class="hint-touch">Tap a world to open it</span></p>
@@ -93,7 +96,7 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
     <header>
       <p class="kicker">Chrisswimlee</p>
       <h2 class="world-archive-title">The Galaxy</h2>
-      <p>The work, floating around the name. Open a world to read it.</p>
+      <p>The work, floating around the name. Open a world to read it, or <a href="/book/">book a call</a>.</p>
     </header>
     {
       worlds.map((world) => (

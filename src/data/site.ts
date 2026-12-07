@@ -22,6 +22,11 @@ export const site = {
   url: 'https://chrisswimlee.com',
   location: 'New York · remote',
   email: 'suyoung.lee99@gmail.com',
+  /** On-site booking page. Galaxy and “Book a call” links open this. */
+  book: '/book/',
+  /** Embeddable appointment page. The short calendar.app.google link cannot be framed. */
+  schedule:
+    'https://calendar.google.com/calendar/appointments/schedules/AcZssZ3yvuzUbyB7qEH0_tjHT46Mcv36EnsX1v9B_pQcyqRkT_uXPUzKFOBYp6_mEWtbdl3U3J3v2LUz',
   github: 'https://github.com/chrisswimlee',
   linkedin: 'https://www.linkedin.com/in/chris-suyoung-lee',
   photo: chrisPhoto,

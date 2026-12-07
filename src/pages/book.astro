@@ -1,0 +1,21 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { site } from '../data/site';
+---
+
+<Layout
+  title={`Book a call — ${site.name}`}
+  description="Book a 60-minute call with Chris Swim Lee. Pick a time and Google adds the Meet link."
+>
+  <main id="main" class="book-page wrap">
+    <p class="kicker">60 minutes · Google Meet</p>
+    <h1>Book a <em>call</em>.</h1>
+    <p class="book-copy">Pick a time below. Google adds the Meet link after you book.</p>
+    <iframe
+      class="book-frame"
+      title="Schedule a call with Chris Swim Lee"
+      src={site.schedule}
+    ></iframe>
+    <p class="book-aside"><a href={`mailto:${site.email}`}>Email me</a></p>
+  </main>
+</Layout>

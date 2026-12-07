@@ -130,7 +130,7 @@
   opacity: 0;
 }
 
-.world:not(.is-ready) .world-intro-hire,
+.world:not(.is-ready) .world-intro-actions,
 .world:not(.is-ready) .world-rail,
 .world:not(.is-ready) .world-label {
   pointer-events: none;
@@ -186,12 +186,17 @@
 
 .world-intro-lede {
   /* The bio lives on /hire/ and in the text archive. The galaxy only
-     keeps the name, the note, and the hire door — otherwise the centre
-     reads as a résumé pasted over the stations. */
+     keeps the name and the two doors — otherwise the centre reads as
+     a résumé pasted over the stations. */
   display: none;
 }
 
-.world-intro-hire {
+.world-intro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
   pointer-events: auto;
 }
 
@@ -203,7 +208,7 @@
   transition-delay: 0ms;
 }
 
-.world.is-in .world-intro-hire {
+.world.is-in .world-intro-actions {
   pointer-events: none;
 }
 
@@ -459,9 +464,12 @@ html.world-flat .world-archive {
     height: 104px;
   }
 
-  /* On phones the worlds sit in a grid below the intro, so the CTA has room. */
-  .world-intro-hire {
+  /* On phones the worlds sit in a grid below the intro, so the CTAs have room. */
+  .world-intro-actions {
     margin-top: 0.6rem;
+  }
+
+  .world-intro-actions .btn {
     padding: 0.55rem 0.9rem;
     font-size: 0.7rem;
   }
@@ -850,9 +858,15 @@ html.world-flat .world-years {
     text-align: left;
   }
 
-  .world-intro-hire {
+  .world-intro-actions {
     margin: 0;
     flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.3rem;
+  }
+
+  .world-intro-actions .btn {
     padding: 0.4rem 0.65rem;
     font-size: 0.62rem;
   }
