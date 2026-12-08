@@ -16,9 +16,8 @@ import { engage, site } from '../data/site';
       </div>
       <div class="resume-meta">
         <p>{engage.lede}</p>
-        <div class="hero-actions">
-          <a class="btn" href="/">Back to site</a>
-          <a class="btn btn-solid" href={engage.href}>{engage.cta}</a>
+        <div class="hero-actions engage-jump">
+          {engage.groups.map((group) => <a class="btn" href={`#${group.id}`}>{group.short}</a>)}
         </div>
       </div>
     </div>

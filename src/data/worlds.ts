@@ -22,15 +22,20 @@ import {
   about,
   achievementsNote,
   education,
+  engage,
+  engageTiers,
   hero,
   isCaseStudy,
   localHost,
+  mail,
   projectLinks,
   projects,
   record,
   roles,
+  site,
   storyPath,
   technicalAchievements,
+  tutoringMail,
   work,
 } from './site';
 
@@ -42,7 +47,8 @@ export type CardFit = 'cover' | 'contain';
 export type FaceCard = { image: ImageMetadata | string; fit: CardFit; background: string };
 
 export type FaceArt = {
-  image: ImageMetadata;
+  /** Optional only for staged worlds whose panel is `none`: the 3D object is the picture. */
+  image?: ImageMetadata;
   alt: string;
   card?: FaceCard;
   /**
@@ -243,6 +249,40 @@ const look: Record<string, Look> = {
     ring: { inner: 1.38, outer: 1.62 },
     moon: false,
   },
+  tutoring: {
+    radius: 0.92,
+    position: [-1.75, 2.35, 0.06],
+    ocean: '#141c2c',
+    land: '#f2ede2',
+    city: '#7fc4a4',
+    atmosphere: '#7fc4a4',
+    accent: '#7fc4a4',
+    motif: 9,
+    seed: 7.1,
+    clouds: 0,
+    ice: 0,
+    drift: 0.06,
+    phase: 1.8,
+    ring: null,
+    moon: false,
+  },
+  contract: {
+    radius: 0.92,
+    position: [1.75, 2.35, -0.04],
+    ocean: '#1a1410',
+    land: '#6b4a2e',
+    city: '#e8c48a',
+    atmosphere: '#d98a5a',
+    accent: '#d98a5a',
+    motif: 10,
+    seed: 9.2,
+    clouds: 0,
+    ice: 0,
+    drift: 0.06,
+    phase: 3.7,
+    ring: null,
+    moon: false,
+  },
   play: {
     radius: 0.88,
     position: [2.65, -2.28, -0.14],
@@ -292,6 +332,12 @@ const faceArt: Record<string, FaceArt> = {
     panel: 'none',
   },
   localhost: { image: localHost.image, alt: `${localHost.title} — ${localHost.url}` },
+  // Tutoring and contract work have no screenshot: the notebook and the briefcase are the picture.
+  'tutoring-math': { alt: 'An open notebook: a parabola on one page, a Python loop on the other.', panel: 'none' },
+  'tutoring-cs': { alt: 'An open notebook: a parabola on one page, a Python loop on the other.', panel: 'none' },
+  'tutoring-booking': { alt: 'An open notebook: a parabola on one page, a Python loop on the other.', panel: 'none' },
+  'contract-build': { alt: 'A leather briefcase with a signed statement of work.', panel: 'none' },
+  'contract-pricing': { alt: 'A leather briefcase with a signed statement of work.', panel: 'none' },
   ...shots,
   d22soso: {
     image: d22ArchiveShot,
@@ -374,6 +420,22 @@ if (!haitRole) throw new Error('Missing HAIT role');
 const haitSite = { ...aspectFromProject('haitedu'), title: 'haitedu.com' };
 const phone = aspectFromProject('phonecoding');
 
+const tier = (id: string) => {
+  const found = engageTiers.find((item) => item.id === id);
+  if (!found) throw new Error(`Missing pricing tier ${id}`);
+  return found;
+};
+const tutorHour = tier('tutoring');
+const tutorPack = tier('tutoring-10');
+const contract = engage.groups.find((group) => group.id === 'contract');
+if (!contract) throw new Error('Missing contract pricing');
+const contractTiers = contract.tiers;
+const tutorLinks: WorldLink[] = [
+  { label: 'Email about tutoring', href: tutoringMail },
+  { label: 'Book a call', href: site.book },
+  { label: 'Pricing', href: '/engage/#tutoring' },
+];
+
 const playIds = ['hct-2016-spring', 'americas-2016', 'hct-2017-summer', 'wild-2019', 'americas-2025'];
 
 const worlds: WorldSpec[] = [
@@ -400,6 +462,100 @@ const worlds: WorldSpec[] = [
           { label: 'Experience', href: '/experience/' },
         ],
       })),
+  ),
+  makeWorld(
+    'tutoring',
+    {
+      name: 'Tutoring',
+      rail: 'Tutoring',
+      kicker: 'High school · online',
+      when: '2026 — present',
+      place: 'Online, over video',
+      summary: 'One-on-one high school math and computer science, online.',
+    },
+    [
+      {
+        id: 'tutoring-math',
+        title: 'Math',
+        line: 'Algebra through precalculus, AP Calculus AB/BC, and AP Statistics.',
+        points: [
+          'Taught by a Trinity Computer Science and Mathematics graduate who now teaches a college AI course.',
+          'Homework, tests, and AP exam prep, worked through step by step.',
+          `${tutorHour.price} an hour, or 10 sessions for ${tutorPack.price}.`,
+        ],
+        links: tutorLinks,
+      },
+      {
+        id: 'tutoring-cs',
+        title: 'Computer science',
+        line: 'AP Computer Science A, AP Computer Science Principles, and Python.',
+        points: [
+          'Taught by a former Goldman Sachs software engineer.',
+          'Java for AP CSA, Python for everything else, written live during the session.',
+          `${tutorHour.price} an hour, or 10 sessions for ${tutorPack.price}.`,
+        ],
+        links: tutorLinks,
+      },
+      {
+        id: 'tutoring-booking',
+        title: 'Rates',
+        line: 'Online only, one-on-one over video.',
+        points: [
+          `${tutorHour.price} per hour.`,
+          `${tutorPack.price} for 10 sessions: ${tutorPack.detail}`,
+          'Email the student’s grade, the class, and any AP exam date.',
+        ],
+        links: tutorLinks,
+      },
+    ],
+  ),
+  makeWorld(
+    'contract',
+    {
+      name: 'Contract work',
+      rail: 'Contract',
+      kicker: 'Fixed price',
+      when: '2026 — present',
+      place: 'Remote · New York',
+      summary: 'Fixed-price engineering for teams that need a system scoped, audited, built, or put live.',
+    },
+    [
+      {
+        id: 'contract-build',
+        title: 'What I take on',
+        line: 'Data systems, local AI tools, and web apps, built by one engineer from scoping to launch.',
+        points: [
+          'Data pipelines and reporting, like the Kafka and REST path I ran for 50+ teams at Goldman Sachs.',
+          'Real-time systems, like a futures engine that puts a tick on the book in under 100ms.',
+          'Local AI tools that keep the data on the machine, plus the websites and product pages around them.',
+        ],
+        links: [
+          { label: 'Request a scope', href: mail },
+          { label: 'Book a call', href: site.book },
+          { label: 'Pricing', href: '/engage/#contract' },
+        ],
+      },
+      {
+        id: 'contract-pricing',
+        title: 'Fixed prices',
+        line: contract.promise,
+        // The panel shows three points, so the four tiers go two to a line.
+        points: [
+          ...[0, 2].map((at) =>
+            contractTiers
+              .slice(at, at + 2)
+              .map((item) => `${item.name}: ${item.price}.`)
+              .join(' '),
+          ),
+          'New York or remote. Email the tier and the constraint.',
+        ],
+        links: [
+          { label: 'Request a scope', href: mail },
+          { label: 'Book a call', href: site.book },
+          { label: 'Pricing', href: '/engage/#contract' },
+        ],
+      },
+    ],
   ),
   makeWorld(
     'projects',

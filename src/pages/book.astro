@@ -8,14 +8,21 @@ import { site } from '../data/site';
   description="Book a 60-minute call with Chris Swim Lee. Pick a time and Google adds the Meet link."
 >
   <main id="main" class="book-page wrap">
+    <div class="book-sky" aria-hidden="true"></div>
     <p class="kicker">60 minutes · Google Meet</p>
     <h1>Book a <em>call</em>.</h1>
-    <p class="book-copy">Pick a time below. Google adds the Meet link after you book.</p>
-    <iframe
-      class="book-frame"
-      title="Schedule a call with Chris Swim Lee"
-      src={site.schedule}
-    ></iframe>
+    <p class="book-copy">Pick a time. Google adds the Meet link after you book.</p>
+    <div class="book-stage">
+      <p class="book-stage-bar">
+        <span><i aria-hidden="true"></i>Times are live</span>
+        <span>Google Calendar</span>
+      </p>
+      <iframe
+        class="book-frame"
+        title="Schedule a call with Chris Swim Lee"
+        src={site.schedule}
+      ></iframe>
+    </div>
     <p class="book-aside"><a href={`mailto:${site.email}`}>Email me</a></p>
   </main>
 </Layout>

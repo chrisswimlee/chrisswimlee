@@ -7,10 +7,13 @@
  * orbit rings, not eight copies of the same picture frame.
  *
  * Click a world and it comes forward: the object holds on the left,
- * the panel opens on the right. Hover lifts a station. The galaxy
- * turns on its own. On a computer, a sideways swipe or drag spins it;
- * with a world open, that same swipe slides across to the next one.
- * Phones stay tap-to-open.
+ * the panel opens on the right (a bottom sheet on phones). The other
+ * worlds line up beside it like a carousel: the one before and the one
+ * after peek in at the sides, the rest wait out of frame. Hover lifts a
+ * station. The galaxy turns on its own. On a computer, a sideways swipe
+ * or drag spins it. With a world open, a swipe on any screen steps to
+ * the next card, and past a world's last card into the next world.
+ * On a phone grid, a swipe opens the first (or last) world.
  */
 import * as THREE from 'three';
 
@@ -870,8 +873,258 @@ function buildPlay(world: FloatWorld) {
   return finish(group, 0, []);
 }
 
+function notebookTex() {
+  return canvasTex('tutoring-notebook', 768, 480, (ctx, w, h) => {
+    const half = w / 2;
+    ctx.fillStyle = '#f6f2e8';
+    ctx.fillRect(0, 0, w, h);
+    // Left page: graph paper and a parabola.
+    ctx.strokeStyle = 'rgba(80,120,160,0.18)';
+    ctx.lineWidth = 1;
+    for (let x = 24; x < half - 16; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, 20);
+      ctx.lineTo(x, h - 20);
+      ctx.stroke();
+    }
+    for (let y = 20; y < h - 16; y += 24) {
+      ctx.beginPath();
+      ctx.moveTo(20, y);
+      ctx.lineTo(half - 20, y);
+      ctx.stroke();
+    }
+    const ox = half / 2;
+    const oy = h * 0.72;
+    ctx.strokeStyle = '#3a4558';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(28, oy);
+    ctx.lineTo(half - 28, oy);
+    ctx.moveTo(ox, 28);
+    ctx.lineTo(ox, h - 28);
+    ctx.stroke();
+    ctx.strokeStyle = '#2f8a66';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let px = -150; px <= 150; px += 4) {
+      const y = oy - (px * px) / 70;
+      if (px === -150) ctx.moveTo(ox + px, y);
+      else ctx.lineTo(ox + px, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#1f2a3a';
+    ctx.font = 'italic 32px ui-serif, Georgia, serif';
+    ctx.fillText('y = x²', ox + 34, 76);
+    ctx.font = 'italic 24px ui-serif, Georgia, serif';
+    ctx.fillText('dy/dx = 2x', 36, h - 40);
+    // Spine.
+    const spine = ctx.createLinearGradient(half - 22, 0, half + 22, 0);
+    spine.addColorStop(0, 'rgba(0,0,0,0)');
+    spine.addColorStop(0.5, 'rgba(0,0,0,0.22)');
+    spine.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = spine;
+    ctx.fillRect(half - 22, 0, 44, h);
+    // Right page: ruled lines and a short Python loop.
+    ctx.strokeStyle = 'rgba(80,120,160,0.22)';
+    for (let y = 64; y < h - 16; y += 34) {
+      ctx.beginPath();
+      ctx.moveTo(half + 24, y);
+      ctx.lineTo(w - 24, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(200,80,80,0.35)';
+    ctx.beginPath();
+    ctx.moveTo(half + 58, 20);
+    ctx.lineTo(half + 58, h - 20);
+    ctx.stroke();
+    ctx.font = '600 22px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const code: [string, string][] = [
+      ['#7a5aa8', 'def area(xs):'],
+      ['#1f2a3a', '  total = 0'],
+      ['#7a5aa8', '  for x in xs:'],
+      ['#1f2a3a', '    total += x * x'],
+      ['#7a5aa8', '  return total'],
+      ['#2f8a66', '# AP CSA · Python'],
+    ];
+    code.forEach(([color, line], i) => {
+      ctx.fillStyle = color;
+      ctx.fillText(line, half + 70, 58 + i * 34);
+    });
+  });
+}
+
+function callTex(accent: string) {
+  return canvasTex(`tutoring-call:${accent}`, 480, 300, (ctx, w, h) => {
+    ctx.fillStyle = '#0f141c';
+    ctx.fillRect(0, 0, w, h);
+    // Two video tiles side by side: tutor and student.
+    const tile = (x: number, skin: string, shirt: string, tint: string) => {
+      const tw = w / 2 - 18;
+      const th = h - 70;
+      ctx.fillStyle = tint;
+      ctx.fillRect(x, 14, tw, th);
+      ctx.fillStyle = shirt;
+      ctx.beginPath();
+      ctx.ellipse(x + tw / 2, 14 + th + 10, tw * 0.34, th * 0.36, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.arc(x + tw / 2, 14 + th * 0.42, th * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1b1b1b';
+      ctx.beginPath();
+      ctx.arc(x + tw / 2, 14 + th * 0.36, th * 0.2, Math.PI, 0);
+      ctx.fill();
+    };
+    tile(12, '#d9b08c', '#22324a', '#2a3648');
+    tile(w / 2 + 6, '#c99a74', accent, '#33404f');
+    // Call bar: mic, camera, and a live dot in the accent colour.
+    ctx.fillStyle = '#1a212c';
+    ctx.fillRect(0, h - 46, w, 46);
+    ctx.fillStyle = '#e8edf3';
+    [w / 2 - 40, w / 2].forEach((cx) => {
+      ctx.beginPath();
+      ctx.arc(cx, h - 23, 11, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.fillStyle = '#d9534f';
+    ctx.beginPath();
+    ctx.arc(w / 2 + 40, h - 23, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(26, h - 23, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '600 16px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('LIVE', 40, h - 17);
+  });
+}
+
+/** Tutoring: an open notebook (math on the left page, code on the right) and the video call it happens over. */
+function buildTutoring(world: FloatWorld) {
+  const group = new THREE.Group();
+  const s = world.scale * 1.05;
+  const tilt = new THREE.Group();
+  tilt.rotation.x = -0.32;
+  // Cover, then the pages on top of it.
+  put(tilt, box(2.0 * s, 1.26 * s, 0.05 * s, '#2a5a48', 0.7), 0, 0, -0.04 * s);
+  put(tilt, box(1.92 * s, 1.18 * s, 0.03 * s, '#ece6d8', 0.8), 0, 0, 0);
+  put(tilt, uiPlane(notebookTex(), 1.9 * s, 1.16 * s), 0, 0, 0.017 * s);
+  // Spiral rings down the spine.
+  const ringMat = mat('#9aa3b0', 0.4, 0.4);
+  for (let i = 0; i < 8; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.035 * s, 0.008 * s, 6, 14), ringMat);
+    ring.rotation.y = Math.PI / 2;
+    put(tilt, ring, 0, (-0.5 + i / 7) * 1.0 * s, 0.03 * s);
+  }
+  put(group, tilt, 0, -0.1 * s, 0);
+  // Pencil lying across the right page.
+  const pencil = new THREE.Group();
+  put(pencil, new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.03 * s, 0.9 * s, 6), mat('#e2b34a', 0.6)), 0, 0, 0);
+  put(pencil, new THREE.Mesh(new THREE.ConeGeometry(0.03 * s, 0.1 * s, 6), mat('#e8d4b0', 0.7)), 0, -0.5 * s, 0);
+  put(pencil, new THREE.Mesh(new THREE.ConeGeometry(0.01 * s, 0.035 * s, 6), mat('#2a2a2a', 0.6)), 0, -0.56 * s, 0);
+  put(pencil, new THREE.Mesh(new THREE.CylinderGeometry(0.032 * s, 0.032 * s, 0.07 * s, 8), mat('#b9bec6', 0.4, 0.4)), 0, 0.48 * s, 0);
+  const eraser = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.03 * s, 0.06 * s, 8), mat('#d77a7a', 0.7));
+  put(pencil, eraser, 0, 0.545 * s, 0);
+  pencil.rotation.z = 1.35;
+  pencil.rotation.x = 0.2;
+  put(group, pencil, 0.55 * s, -0.5 * s, 0.38 * s);
+  // The video call, floating up behind the notebook's left corner: it's online.
+  const call = new THREE.Group();
+  put(call, box(0.98 * s, 0.64 * s, 0.05 * s, '#141820', 0.4), 0, 0, -0.03 * s);
+  put(call, uiPlane(callTex(world.accent), 0.92 * s, 0.575 * s), 0, 0, 0);
+  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.018 * s, 12), glow(world.accent, 1.1));
+  put(call, lamp, 0, 0.3 * s, 0.002 * s);
+  call.rotation.set(0.04, 0.22, -0.04);
+  put(group, call, -1.02 * s, 0.4 * s, -0.3 * s);
+  bob(group, pencil, call);
+  return finish(group, 0.12, [lamp.material as THREE.Material]);
+}
+
+function contractTex() {
+  return canvasTex('contract-sow', 400, 520, (ctx, w, h) => {
+    ctx.fillStyle = '#fbf8f1';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1f2a3a';
+    ctx.font = '700 26px ui-serif, Georgia, serif';
+    ctx.fillText('Statement of Work', 30, 56);
+    ctx.font = '600 15px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = '#8a6a4a';
+    ctx.fillText('FIXED PRICE · REMOTE', 30, 84);
+    ctx.fillStyle = '#c9bfae';
+    for (let i = 0; i < 9; i++) {
+      const y = 118 + i * 30;
+      ctx.fillRect(30, y, i % 3 === 2 ? 210 : w - 60, 7);
+    }
+    ctx.fillStyle = '#1f2a3a';
+    ctx.font = '600 16px ui-sans-serif, system-ui, sans-serif';
+    ['Scope', 'Audit', 'Build', 'Launch'].forEach((step, i) => {
+      ctx.fillText(`${i + 1}. ${step}`, 30 + (i % 2) * 170, 400 + Math.floor(i / 2) * 26);
+    });
+    ctx.strokeStyle = '#3a4558';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(30, h - 44);
+    ctx.lineTo(w - 30, h - 44);
+    ctx.stroke();
+    ctx.strokeStyle = '#2c4a8a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(44, h - 54);
+    ctx.bezierCurveTo(70, h - 92, 90, h - 30, 116, h - 66);
+    ctx.bezierCurveTo(134, h - 88, 150, h - 46, 176, h - 60);
+    ctx.bezierCurveTo(196, h - 70, 214, h - 52, 236, h - 58);
+    ctx.stroke();
+  });
+}
+
+/** Contract work: a briefcase with a signed statement of work leaning on it. */
+function buildContract(world: FloatWorld) {
+  const group = new THREE.Group();
+  const s = world.scale * 1.05;
+  const leather = mat('#3e2616', 0.7);
+  const trim = mat('#24150c', 0.7);
+  const brass = mat('#c9a25a', 0.4, 0.5);
+  const caseGroup = new THREE.Group();
+  put(caseGroup, new THREE.Mesh(new THREE.BoxGeometry(1.5 * s, 1.0 * s, 0.4 * s), leather), 0, 0, 0);
+  put(caseGroup, new THREE.Mesh(new THREE.BoxGeometry(1.52 * s, 0.05 * s, 0.42 * s), trim), 0, 0.22 * s, 0);
+  put(caseGroup, new THREE.Mesh(new THREE.BoxGeometry(1.52 * s, 0.05 * s, 0.42 * s), trim), 0, -0.48 * s, 0);
+  // Handle.
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.18 * s, 0.035 * s, 8, 20, Math.PI), trim);
+  put(caseGroup, handle, 0, 0.5 * s, 0);
+  ;[-0.18, 0.18].forEach((x) => put(caseGroup, box(0.06 * s, 0.05 * s, 0.1 * s, '#c9a25a', 0.4), x * s, 0.52 * s, 0));
+  // Clasps.
+  const clasps: THREE.Mesh[] = [];
+  ;[-0.45, 0.45].forEach((x) => {
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.16 * s, 0.12 * s, 0.03 * s), brass);
+    put(caseGroup, clasp, x * s, 0.22 * s, 0.215 * s);
+    clasps.push(clasp);
+  });
+  caseGroup.rotation.y = -0.28;
+  put(group, caseGroup, -0.18 * s, -0.08 * s, -0.1 * s);
+  // The signed contract, standing in front at an angle.
+  const doc = new THREE.Group();
+  put(doc, box(0.74 * s, 0.96 * s, 0.01 * s, '#e8e2d4', 0.8), 0, 0, -0.008 * s);
+  put(doc, uiPlane(contractTex(), 0.72 * s, 0.94 * s), 0, 0, 0);
+  doc.rotation.set(-0.08, 0.32, 0.06);
+  put(group, doc, 0.6 * s, -0.12 * s, 0.32 * s);
+  // A pen with a lit cap in the accent colour.
+  const pen = new THREE.Group();
+  put(pen, new THREE.Mesh(new THREE.CylinderGeometry(0.022 * s, 0.022 * s, 0.6 * s, 10), mat('#1c1c22', 0.4)), 0, 0, 0);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * s, 0.025 * s, 0.14 * s, 10), glow(world.accent, 0.7));
+  put(pen, cap, 0, 0.3 * s, 0);
+  pen.rotation.z = -0.9;
+  put(group, pen, 0.05 * s, -0.55 * s, 0.5 * s);
+  bob(group, doc, pen);
+  return finish(group, 0.12, [cap.material as THREE.Material]);
+}
+
 function buildWorld(world: FloatWorld) {
   switch (world.id) {
+    case 'tutoring':
+      return buildTutoring(world);
+    case 'contract':
+      return buildContract(world);
     case 'work':
       return buildWork(world);
     case 'projects':
@@ -898,8 +1151,13 @@ type Floater = {
   group: THREE.Group;
   anchor: THREE.Vector3;
   home: THREE.Vector3;
-  /** Where this world sits while another one is open, so it rings the selection. */
+  /** Where this world sits while another one is open: its slot on the carousel line. */
   ring: THREE.Vector3;
+  /** Carousel slot relative to the open world: 0 is open, ±1 peek in at the sides. */
+  rel: number;
+  /** Visibility, eased every frame, and the value last written to the materials. */
+  fade: number;
+  shown: number;
   phase: number;
   span: number;
   homeScale: number;
@@ -1102,6 +1360,8 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     d22soso: -0.2,
     study: -0.35,
     play: 0.05,
+    tutoring: -0.3,
+    contract: -0.25,
   };
   const nudge: Record<string, [number, number]> = {
     work: [0, -0.06],
@@ -1112,6 +1372,8 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     d22soso: [0.05, 0.14],
     study: [0.05, 0.02],
     play: [0.05, 0.48],
+    tutoring: [0, 0],
+    contract: [0, 0],
   };
   const homeFit: Record<string, number> = {
     work: 0.84,
@@ -1122,6 +1384,8 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     d22soso: 0.78,
     study: 0.9,
     play: 0.8,
+    tutoring: 0.74,
+    contract: 0.74,
   };
   const floaters: Floater[] = [];
   worlds.forEach((world, i) => {
@@ -1149,6 +1413,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       anchor,
       home: anchor.clone(),
       ring: anchor.clone(),
+      rel: 0,
+      fade: 1,
+      shown: 1,
       phase: i * 1.37,
       span,
       homeScale,
@@ -1277,14 +1544,17 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   }
   // Sideways drag or trackpad swipe spins the orbit. It keeps a slow turn of
   // its own and carries the momentum of a throw. A grid (short or narrow
-  // windows) leans with the swipe and settles. With a world open, the swipe
-  // slides that world aside and, if you commit, brings the next one forward.
+  // windows) leans with the swipe, and a committed swipe opens the first or
+  // last world. With a world open, the swipe drags the carousel and, if you
+  // commit, steps to the next card.
   // `?orbit=` sets the starting angle in dev and in debug builds, for screenshots.
   let orbit = import.meta.env.DEV || import.meta.env.PUBLIC_GALAXY_DEBUG ? Number(new URLSearchParams(location.search).get('orbit')) || 0 : 0;
   let orbitVel = 0;
   let orbitDir = 1;
   const orbitIdle = 0.000012;
-  let drag: { x: number; at: number; moved: number; vel: number } | null = null;
+  // `axis` locks a touch to sideways or up-and-down once it has moved, so
+  // scrolling the sheet never drags the carousel.
+  let drag: { x: number; at: number; moved: number; vel: number; touch: boolean; axis: 'x' | 'y' | null } | null = null;
   let dragged = false;
   let suppressClick = false;
   let swipe = 0;
@@ -1293,6 +1563,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   let peekHold = 0;
   let stepLock = 0;
   let gestureTarget: Element | null = null;
+  const parked = new Set<string>();
   let orbitGeo: { cx: number; cy: number; rx: number; ry: number; unit: number } | null = null;
   // Opening a world swings it round to face you, with a small overshoot.
   const swings = new Map<string, { at: number; from: number }>();
@@ -1312,21 +1583,36 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   panelEl.tabIndex = -1;
   let returnFocus: HTMLElement | null = null;
 
+  // Worlds outside the chosen year, and worlds off the carousel, fade in the
+  // frame loop (see `fadeTarget`). This only marks their names and wakes it.
   function applyDim() {
     for (const floater of floaters) {
-      const dimmed = focusId !== null && focusId !== floater.id;
-      const off = !dimmed && focusId === null && yearFilter !== null && !activeIn(floater.world.when, yearFilter);
-      for (const { mat, base } of floater.mats) {
-        // On a desktop the orbit stays, quieter, so opening a world keeps the picture.
-        // A phone sheet has no room for it.
-        const fade = dimmed ? (sheetMode() ? 0 : 0.62) : off ? 0.12 : 1;
-        mat.opacity = base * fade;
-        mat.transparent = Boolean(mat.userData.keepTransparent) || mat.opacity < 0.99;
-        mat.depthWrite = fade > 0.9;
-      }
-      labels.get(floater.id)?.classList.toggle('is-off', off);
-      floater.group.visible = !dimmed || !sheetMode();
+      labels.get(floater.id)?.classList.toggle('is-off', isYearOff(floater));
     }
+    wake(700);
+  }
+
+  function isYearOff(floater: Floater) {
+    return focusId === null && yearFilter !== null && !activeIn(floater.world.when, yearFilter);
+  }
+
+  function fadeTarget(floater: Floater) {
+    if (focusId) {
+      if (floater.id === focusId) return 1;
+      return Math.abs(floater.rel) === 1 ? (sheetMode() ? 0.55 : 0.5) : 0;
+    }
+    return isYearOff(floater) ? 0.12 : 1;
+  }
+
+  function applyFade(floater: Floater) {
+    if (Math.abs(floater.fade - floater.shown) < 0.004) return;
+    floater.shown = floater.fade;
+    for (const { mat, base } of floater.mats) {
+      mat.opacity = base * floater.fade;
+      mat.transparent = Boolean(mat.userData.keepTransparent) || mat.opacity < 0.99;
+      mat.depthWrite = floater.fade > 0.9;
+    }
+    floater.group.visible = floater.fade > 0.01;
   }
 
   function setYear(year: number | null) {
@@ -1364,7 +1650,18 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     const art = aspect.art ? `<img src="${esc(aspect.art.src)}" alt="${esc(aspect.art.alt)}" loading="lazy" decoding="async" />` : '';
     const storyArt = Boolean(story && aspect.art && !aspect.art.mark);
     const title = story ? `<a href="${esc(story)}">${esc(aspect.title)}</a>` : esc(aspect.title);
+    // Prev and Next walk every card in one loop. At either end of a world they
+    // name the world they cross into, so the step is never a surprise.
+    const at = floaters.findIndex((item) => item.world.id === world.id);
+    const count = floaters.length;
+    const before = floaters[(at - 1 + count) % count]?.world;
+    const after = floaters[(at + 1) % count]?.world;
+    // The full name, so it matches the label on the world peeking in at that side.
+    const prevLabel = aspectIndex === 0 && before ? `◀ ${esc(before.name)}` : '◀ Prev';
+    const nextLabel = aspectIndex === world.aspects.length - 1 && after ? `${esc(after.name)} ▶` : 'Next ▶';
+    const counter = world.aspects.length > 1 ? `${aspectIndex + 1} / ${world.aspects.length}` : '';
     panelBodyEl.innerHTML = `
+      <button type="button" class="world-close" data-close-panel aria-label="Back to the galaxy"><span aria-hidden="true">×</span></button>
       <p class="world-kicker">${esc(world.kicker)} · ${esc(world.when)}</p>
       <h2 id="world-panel-title"><span${story ? ' class="is-story-title"' : ''}>${title}</span></h2>
       <p class="world-meta">${esc(world.place)}</p>
@@ -1372,8 +1669,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       <p class="world-line">${esc(aspect.line)}</p>
       ${aspect.points.filter((point) => point !== aspect.line).length ? `<ul>${aspect.points.filter((point) => point !== aspect.line).slice(0, 3).map((point) => `<li>${esc(point)}</li>`).join('')}</ul>` : ''}
       ${aspect.links.length ? `<p class="world-links">${aspect.links.map((link) => `<a href="${esc(link.href)}"${ext(link.href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(link.label)}</a>`).join('')}</p>` : ''}
-      ${world.aspects.length > 1 ? `<p class="world-step"><button type="button" data-step="-1">◀ Prev</button><span>${aspectIndex + 1} / ${world.aspects.length}</span><button type="button" data-step="1">Next ▶</button></p>` : ''}
-      <p class="world-links"><button type="button" data-close-panel>Back to the galaxy</button></p>`;
+      <p class="world-step"><button type="button" data-step="-1">${prevLabel}</button><span>${counter}</span><button type="button" data-step="1">${nextLabel}</button></p>`;
     // Stagger the panel's lines in; stepping slides them in from the side you stepped toward.
     panelBodyEl.dataset.dir = dir > 0 ? 'next' : dir < 0 ? 'prev' : '';
     [...panelBodyEl.children].forEach((child, i) => (child as HTMLElement).style.setProperty('--i', String(i)));
@@ -1382,8 +1678,14 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     panelEl.hidden = false;
     panelEl.setAttribute('aria-labelledby', 'world-panel-title');
     railEl.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((button) => {
-      if (button.dataset.go === world.id) button.setAttribute('aria-current', 'true');
-      else button.removeAttribute('aria-current');
+      if (button.dataset.go === world.id) {
+        button.setAttribute('aria-current', 'true');
+        // Keep the open world's tab in view on a rail that scrolls sideways.
+        if (railEl.scrollWidth > railEl.clientWidth + 2) {
+          const left = button.offsetLeft - (railEl.clientWidth - button.offsetWidth) / 2;
+          railEl.scrollTo({ left: Math.max(0, left), behavior: reduced ? 'auto' : 'smooth' });
+        }
+      } else button.removeAttribute('aria-current');
     });
     say(`${aspect.title}. ${aspect.line}`);
     // Next used to leave the new entry scrolled to the old one's position,
@@ -1398,11 +1700,16 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     requestAnimationFrame(pinTop);
   }
 
-  function focus(id: string, aspectId?: string, push = true, swingFrom?: number) {
+  function focus(id: string, aspectId?: string, push = true, swingFrom?: number, dir = 0) {
     const floater = floaters.find((item) => item.id === id);
     if (!floater) return;
-    peek = 0;
-    peekHold = 0;
+    keepPeek();
+    if (!focusId) {
+      // Opening from the galaxy: worlds that end up off the carousel shrink and
+      // fade where they are, instead of streaking across the screen to their slots.
+      parked.clear();
+      for (const item of floaters) if (item.id !== id) parked.add(item.id);
+    }
     if (focusId !== id && document.activeElement instanceof HTMLElement && !panelEl.contains(document.activeElement)) {
       returnFocus = document.activeElement;
     }
@@ -1420,20 +1727,78 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       0,
       floater.world.aspects.findIndex((aspect) => aspect.id === (aspectId ?? floater.world.aspects[0]?.id)),
     );
-    renderPanel(floater.world, index);
+    renderPanel(floater.world, index, dir);
     applyDim();
     root.classList.add('is-in');
     intro?.toggleAttribute('inert', true);
-    panelEl.focus({ preventScroll: true });
+    // Prev/Next re-render the card and keep focus on the same button; don't steal it.
+    if (!panelEl.contains(document.activeElement)) panelEl.focus({ preventScroll: true });
     const hash = `#${floater.world.aspects[aspectIndex]?.id ?? id}`;
     if (push && location.hash !== hash) history.pushState({ float: id }, '', hash);
+    else if (!push && location.hash !== hash) history.replaceState({ float: id }, '', hash);
+  }
+
+  // A drag that commits hands its offset to the worlds' resting spots, so the
+  // carousel carries on from where the finger let go instead of jumping back.
+  function keepPeek() {
+    if (peek && focusId) {
+      const slideX = (peek / Math.max(root.clientWidth, 1)) * stageFrustum().w;
+      for (const item of floaters) item.anchor.x += slideX;
+    }
+    peek = 0;
+    peekHold = 0;
+  }
+
+  // One loop through every card: each world's cards in rail order, then on to
+  // the next world, wrapping round at the end. From the galaxy itself, the
+  // first step opens the first world (or the last, going back).
+  function step(dir: number) {
+    const now = performance.now();
+    if (now < stepLock) return;
+    const count = floaters.length;
+    if (!focusId) {
+      const target = dir > 0 ? floaters[0] : floaters[count - 1];
+      if (!target) return;
+      const aspects = target.world.aspects;
+      stepLock = now + 420;
+      focus(target.id, (dir > 0 ? aspects[0] : aspects[aspects.length - 1])?.id, true, dir > 0 ? 0.85 : -0.85, dir);
+      wake(swingMs);
+      return;
+    }
+    const at = floaters.findIndex((item) => item.id === focusId);
+    const current = floaters[at];
+    if (!current) return;
+    const nextAspect = aspectIndex + dir;
+    if (nextAspect >= 0 && nextAspect < current.world.aspects.length) {
+      // Same world, next card: the card slides across and the object turns to meet it.
+      stepLock = now + 340;
+      keepPeek();
+      renderPanel(current.world, nextAspect, dir);
+      history.replaceState({ float: focusId }, '', `#${current.world.aspects[nextAspect]?.id ?? current.id}`);
+      if (!reduced) swings.set(current.id, { at: now, from: dir > 0 ? 0.55 : -0.55 });
+      wake(900);
+      return;
+    }
+    const target = floaters[(at + dir + count) % count];
+    if (!target || target.id === focusId) return;
+    const aspects = target.world.aspects;
+    stepLock = now + 420;
+    focus(target.id, (dir > 0 ? aspects[0] : aspects[aspects.length - 1])?.id, false, dir > 0 ? 0.85 : -0.85, dir);
+    wake(swingMs);
   }
 
   function unfocus(push = true) {
     const wasFocused = focusId !== null || !panelEl.hidden;
+    keepPeek();
     focusId = null;
-    peek = 0;
-    peekHold = 0;
+    parked.clear();
+    // Worlds waiting out of frame reappear in their own spots rather than
+    // flying in from the edges of the carousel.
+    for (const floater of floaters) {
+      if (floater.fade > 0.05) continue;
+      floater.anchor.copy(floater.home);
+      floater.group.scale.setScalar(floater.homeScale * 0.7);
+    }
     wake();
     window.clearTimeout(panelHideTimer);
     if (reduced || panelEl.hidden) panelEl.hidden = true;
@@ -1462,16 +1827,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     }
     const el = e.target as Element;
     if (el.closest('[data-close-panel]')) return unfocus();
-    const step = el.closest<HTMLElement>('[data-step]');
-    if (step && focusId) {
-      const world = floaters.find((item) => item.id === focusId)?.world;
-      if (world) {
-        const next = (aspectIndex + Number(step.dataset.step) + world.aspects.length) % world.aspects.length;
-        renderPanel(world, next, Number(step.dataset.step));
-        // Keep the deep link pointing at the aspect on screen, without
-        // adding a history entry per step.
-        history.replaceState({ float: focusId }, '', `#${world.aspects[next]?.id ?? world.id}`);
-      }
+    const stepButton = el.closest<HTMLElement>('[data-step]');
+    if (stepButton && focusId) {
+      // Steps keep the deep link on the card on screen without a history entry each.
+      step(Number(stepButton.dataset.step) || 1);
       return;
     }
     const more = el.closest<HTMLAnchorElement>('[data-world-panel] a[href^="/work/"]');
@@ -1485,7 +1844,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       return;
     }
     const go = el.closest<HTMLElement>('[data-go]');
-    if (go?.dataset.go) focus(go.dataset.go);
+    if (go?.dataset.go) openWorld(go.dataset.go);
   }, { signal });
   // Coming back from the write-up (bfcache) restores the normal distance.
   addEventListener('pageshow', () => (dive = 0), { signal });
@@ -1496,7 +1855,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   const scaleTo = new THREE.Vector3();
   const look = new THREE.Vector3();
   const lookTo = new THREE.Vector3();
-  let press: { x: number; y: number } | null = null;
+  let press: { x: number; y: number; at: number } | null = null;
 
   function pick(clientX: number, clientY: number) {
     const rect = viewEl.getBoundingClientRect();
@@ -1556,9 +1915,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   }
 
   function inspectDist() {
-    // Desktop stays at the landing distance so the orbit is still the frame.
-    // Phones push in: the sheet covers the orbit, and one object fills the strip.
-    return sheetMode() ? 7.4 : idleDist();
+    // Opening a world pushes the camera in: a little on a desktop, more on a
+    // phone, where one object fills the strip above the sheet.
+    return sheetMode() ? 7.4 : idleDist() * 0.88;
   }
 
   function panelFrac() {
@@ -1600,42 +1959,63 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     return stage;
   }
 
-  const ringOrder: Floater[] = [];
-  // The worlds that stay behind a selection. Evenly spaced, in the same
-  // clockwise order as the landing, and kept in the band left of the card.
-  function placeRing(held: THREE.Vector3) {
-    const { w } = stageFrustum();
-    const half = w / 2;
-    const maxX = half * (1 - panelFrac() * 2) - 1.2;
-    const minX = -half + 0.65;
-    ringOrder.length = 0;
-    for (const floater of floaters) if (floater.id !== focusId) ringOrder.push(floater);
-    ringOrder.sort((a, b) => Math.atan2(a.home.y, a.home.x) - Math.atan2(b.home.y, b.home.x));
-    const n = ringOrder.length || 1;
-    const rx = Math.min(3.05, (maxX - held.x) * 0.9, (held.x - minX) * 0.9);
-    const ry = 2.0;
-    for (let i = 0; i < ringOrder.length; i++) {
-      const ang = -Math.PI / 2 + (i / n) * Math.PI * 2;
-      const floater = ringOrder[i];
-      floater.ring.set(
-        Math.min(maxX, Math.max(minX, held.x + Math.cos(ang) * rx)),
-        Math.min(2.35, Math.max(-2.4, held.y + Math.sin(ang) * ry)),
-        floater.home.z,
-      );
-    }
+  // The open band, in world units at the open object's depth: half its width
+  // and its height. Measured once per frame (`measureBand`), since the sheet
+  // edge costs a layout read.
+  let band = { sheet: false, half: 3, tall: 4 };
+  function measureBand() {
+    const { sheet, h, w, panel } = stageFrustum();
+    const gap = sheet ? sheetGap() : null;
+    band = {
+      sheet,
+      half: sheet ? w / 2 : (w * (1 - panel)) / 2,
+      tall: gap ? h * gap.frac : h * 0.62,
+    };
   }
 
-  function inspectScale(span: number) {
-    if (!sheetMode()) {
-      // Step forward into the space the name left. The orbit stays around it.
-      const home = floaters.find((item) => item.id === focusId)?.homeScale ?? 1;
-      return Math.min(1.55, home * 1.42);
+  // Size on screen at scale 1. Width also allows for depth, since the object turns.
+  const sizeOf = (floater: Floater) => ({
+    wide: Math.max(0.2, floater.halfWLocal * 2, floater.span * 0.8),
+    tall: Math.max(0.2, floater.crownLocal - floater.footLocal),
+  });
+
+  function inspectScale(floater: Floater) {
+    const { sheet, half, tall } = band;
+    const size = sizeOf(floater);
+    // Phones: most of the strip's width. Desktop: half the band, so the
+    // neighbours have room at either side.
+    const maxW = half * 2 * (sheet ? 0.58 : 0.5);
+    const maxH = tall * (sheet ? 0.8 : 0.84);
+    return Math.min(sheet ? 1.6 : 2.1, maxW / size.wide, maxH / size.tall);
+  }
+
+  function nearScale(floater: Floater) {
+    const { sheet, half, tall } = band;
+    const size = sizeOf(floater);
+    // Phones: centred on the screen edge, so about a sixth of the width peeks in.
+    const maxW = half * (sheet ? 0.62 : 0.34);
+    return Math.min(inspectScale(floater) * 0.6, maxW / size.wide, (tall * 0.46) / size.tall);
+  }
+
+  // While a world is open the others line up beside it like a carousel, in
+  // rail order and wrapping round: the one before and after peek in at the
+  // sides, smaller, further back, and dimmer; the rest wait out of frame on
+  // the same line, so a step slides everything along by one.
+  function placeCarousel(held: THREE.Vector3) {
+    const at = floaters.findIndex((item) => item.id === focusId);
+    if (at < 0) return;
+    const count = floaters.length;
+    const gap = band.sheet ? band.half : band.half * 0.8;
+    for (let i = 0; i < count; i++) {
+      const floater = floaters[i];
+      let rel = (((i - at) % count) + count) % count;
+      if (rel > count / 2) rel -= count;
+      floater.rel = rel;
+      const scale = rel === 0 ? inspectScale(floater) : nearScale(floater);
+      // Centre each object on the line, whatever its own origin.
+      const mid = ((floater.crownLocal + floater.footLocal) / 2) * scale;
+      floater.ring.set(held.x + rel * gap, held.y - mid, held.z - (rel ? 0.7 : 0));
     }
-    const { h, w, panel } = stageFrustum();
-    const gap = sheetGap();
-    const regionW = w * (1 - panel) * 0.72;
-    const regionH = h * (gap ? gap.frac * 0.9 : 0.62);
-    return Math.min(1.4, regionW / span, regionH / span);
   }
 
   function wheelPx(delta: number, mode: number) {
@@ -1662,74 +2042,49 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     gestureFrames = 18;
   }
 
-  function stepFocus(dir: number) {
-    if (!focusId) return;
-    const now = performance.now();
-    if (now < stepLock) return;
-    const current = floaters.find((item) => item.id === focusId);
-    if (!current) return;
-    // Finger slid left (dir +1): pull in whoever is waiting on the right.
-    const want = dir > 0 ? 1 : -1;
-    let best: (typeof floaters)[number] | null = null;
-    let bestScore = Infinity;
-    for (const floater of floaters) {
-      if (floater.id === focusId) continue;
-      const dx = floater.anchor.x - current.anchor.x;
-      if (Math.sign(dx) !== want && Math.abs(dx) > 0.05) continue;
-      const score = Math.abs(dx) + Math.abs(floater.anchor.y - current.anchor.y) * 0.35;
-      if (score < bestScore) {
-        bestScore = score;
-        best = floater;
-      }
-    }
-    if (!best) {
-      const order = [...floaters].sort((a, b) => a.slot - b.slot);
-      const i = order.findIndex((item) => item.id === focusId);
-      best = order[(i + dir + order.length) % order.length] ?? null;
-    }
-    if (!best || best.id === focusId) return;
-    stepLock = now + 480;
-    focus(best.id, undefined, true, dir > 0 ? 0.85 : -0.85);
-    wake(swingMs);
-  }
-
-  function stepAspect(dir: number) {
-    if (!focusId) return;
-    const world = floaters.find((item) => item.id === focusId)?.world;
-    if (!world || world.aspects.length < 2) {
-      stepFocus(dir);
-      return;
-    }
-    const now = performance.now();
-    if (now < stepLock) return;
-    stepLock = now + 420;
-    const next = (aspectIndex + dir + world.aspects.length) % world.aspects.length;
-    renderPanel(world, next, dir);
-    history.replaceState({ float: focusId }, '', `#${world.aspects[next]?.id ?? world.id}`);
-    wake(500);
-  }
-
   function fromGalaxy(target: EventTarget | null) {
     if (!(target instanceof Element)) return false;
     if (target.closest('[data-world-panel], [data-world-rail], a, input, textarea, select')) return false;
     return true;
   }
 
-  // Phones and the narrow layout keep the old tap. Swipe is a computer gesture.
+  // A finger can also swipe the open card itself. A mouse drag there selects text instead.
+  function fromCard(e: PointerEvent) {
+    if (e.pointerType === 'mouse' || !focusId) return false;
+    const target = e.target instanceof Element ? e.target : null;
+    return Boolean(target?.closest('[data-world-panel]') && !target.closest('input, textarea, select'));
+  }
+
+  // Phones and the narrow layout: no grab cursor, and the grid in place of the orbit.
   function onPhone() {
     return matchMedia('(pointer: coarse)').matches || root.clientWidth <= 800;
   }
 
+  // Tapping a name, a rail tab, or a neighbour's object. With a world already
+  // open, the carousel slides toward it and the history entry is replaced.
+  function openWorld(id: string) {
+    const floater = floaters.find((item) => item.id === id);
+    if (!floater) return;
+    if (!focusId || floater.id === focusId) {
+      focus(id);
+      return;
+    }
+    const dir = floater.rel < 0 ? -1 : 1;
+    focus(id, undefined, false, dir > 0 ? 0.85 : -0.85, dir);
+    wake(swingMs);
+  }
+
   root.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    if (!fromGalaxy(e.target)) return;
+    if (!fromCard(e) && !fromGalaxy(e.target)) return;
     dragged = false;
     suppressClick = false;
     gestureTarget = e.target instanceof Element ? e.target : null;
-    press = { x: e.clientX, y: e.clientY };
-    if (onPhone()) return;
-    drag = { x: e.clientX, at: performance.now(), moved: 0, vel: 0 };
-    if (e.target === view) {
+    const now = performance.now();
+    press = { x: e.clientX, y: e.clientY, at: now };
+    const touch = e.pointerType !== 'mouse';
+    drag = { x: e.clientX, at: now, moved: 0, vel: 0, touch, axis: null };
+    if (!touch && e.target === view) {
       e.preventDefault();
       try {
         view.setPointerCapture(e.pointerId);
@@ -1741,19 +2096,28 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   }, { signal });
 
   root.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    if (!drag || !press) return;
     const now = performance.now();
     const dx = e.clientX - drag.x;
     const dt = Math.max(1, now - drag.at);
     drag.moved += Math.abs(dx);
     drag.x = e.clientX;
     drag.at = now;
-    if (drag.moved < 5) return;
+    // A touch decides once whether it is a sideways swipe or a scroll.
+    if (drag.touch && !drag.axis) {
+      const tx = Math.abs(e.clientX - press.x);
+      const ty = Math.abs(e.clientY - press.y);
+      if (Math.max(tx, ty) < 8) return;
+      drag.axis = tx > ty ? 'x' : 'y';
+    }
+    if (drag.axis === 'y' || drag.moved < 5) return;
     hoverId = null;
-    view.style.cursor = 'grabbing';
+    if (!drag.touch) view.style.cursor = 'grabbing';
     wake(900);
-    if (focusId && press) {
-      peek = Math.max(-150, Math.min(150, e.clientX - press.x));
+    if (focusId) {
+      // The whole carousel follows the finger, so the neighbour slides into view.
+      const reach = Math.max(150, root.clientWidth * 0.6);
+      peek = Math.max(-reach, Math.min(reach, e.clientX - press.x));
       peekHold = now + 80;
       return;
     }
@@ -1774,16 +2138,19 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       orbitVel = Math.max(-0.004, Math.min(0.004, thrown));
       if (Math.abs(thrown) > orbitIdle) orbitDir = Math.sign(thrown);
     }
-    if (drag.moved >= 5) view.style.cursor = focusId ? 'pointer' : 'grab';
+    if (drag.moved >= 5 && !drag.touch) view.style.cursor = focusId ? 'pointer' : 'grab';
     drag = null;
   };
   root.addEventListener('pointerup', (e) => {
     const movedDrag = drag?.moved ?? 0;
+    const axis = drag?.axis ?? null;
+    const touch = drag?.touch ?? false;
     endDrag();
     if (!press) return;
     const dx = e.clientX - press.x;
     const dy = e.clientY - press.y;
     const moved = Math.hypot(dx, dy);
+    const quick = performance.now() - press.at < 300;
     press = null;
     const go = gestureTarget?.closest<HTMLElement>('[data-go]');
     const label = go?.dataset.go && !go.closest('[data-world-panel], [data-world-rail]') ? go.dataset.go : null;
@@ -1802,19 +2169,18 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
         swallow();
         gestureTarget = null;
         peekHold = 0;
-        focus(label);
+        openWorld(label);
         return;
       }
       dragged = true;
       swallow();
       gestureTarget = null;
-      if (!onPhone() && focusId && movedDrag >= 5 && Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        peek = 0;
-        peekHold = 0;
-        stepFocus(dx < 0 ? 1 : -1);
-      } else {
-        peekHold = 0;
-      }
+      // Far enough, or a quick flick, and mostly sideways: step. The orbit
+      // (a desktop with nothing open) spins instead, and was turned in the move.
+      const sideways = axis !== 'y' && Math.abs(dx) > Math.abs(dy) * 1.2;
+      const far = Math.abs(dx) > (touch ? 48 : 64) || (quick && Math.abs(dx) > 28);
+      if (sideways && far && movedDrag >= 5 && (focusId || !deskMode)) step(dx < 0 ? 1 : -1);
+      else peekHold = 0;
       return;
     }
     peekHold = 0;
@@ -1822,12 +2188,12 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     if (go?.dataset.go && !go.closest('[data-world-panel], [data-world-rail]')) {
       suppressClick = true;
       swallow();
-      focus(go.dataset.go);
+      openWorld(go.dataset.go);
       return;
     }
     if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [data-world-panel], [data-world-rail]')) return;
     const floater = pick(e.clientX, e.clientY);
-    if (floater) focus(floater.id);
+    if (floater) openWorld(floater.id);
     else if (focusId) unfocus();
   }, { signal });
   root.addEventListener('pointercancel', () => {
@@ -1840,7 +2206,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   // A trackpad swipe is a wheel, not a drag. Horizontal deltas follow the fingers
   // (natural scrolling: fingers right → negative deltaX → the scene turns right).
   root.addEventListener('wheel', (e) => {
-    if (onPhone() || e.ctrlKey || e.metaKey) return;
+    if (e.ctrlKey || e.metaKey) return;
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest('input, textarea, select, [data-world-rail]')) return;
     const dx = wheelPx(e.deltaX, e.deltaMode);
@@ -1856,13 +2222,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       peek = Math.max(-150, Math.min(150, peek + fingerX));
       peekHold = now + 120;
       wake(700);
-      if (Math.abs(peek) > 110) {
-        const dir = peek < 0 ? 1 : -1;
-        peek = 0;
-        peekHold = 0;
-        if (onPanel) stepAspect(dir);
-        else stepFocus(dir);
-      }
+      if (Math.abs(peek) > 110) step(peek < 0 ? 1 : -1);
       return;
     }
     // A trackpad flick is a burst of small deltas; give it a little more travel than a 1:1 drag.
@@ -1918,12 +2278,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       if (reduced) orbit += orbitDir * (Math.PI / 4);
       return;
     }
-    const world = floaters.find((item) => item.id === focusId)?.world;
-    if (!world || world.aspects.length < 2) return;
+    // A world is open: the arrows step through the cards, like a swipe.
     e.preventDefault();
-    const next = (aspectIndex + (e.key === 'ArrowRight' ? 1 : -1) + world.aspects.length) % world.aspects.length;
-    renderPanel(world, next, e.key === 'ArrowRight' ? 1 : -1);
-    history.replaceState({ float: focusId }, '', `#${world.aspects[next]?.id ?? world.id}`);
+    step(e.key === 'ArrowRight' ? 1 : -1);
   }, { signal });
   addEventListener('hashchange', () => {
     const id = decodeURIComponent(location.hash.replace(/^#/, ''));
@@ -1939,7 +2296,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   // Portrait phones and iPads: a grid under the intro. Landscape phones are
   // short enough that the desktop orbit drops names onto the portrait, so
   // they get a 4-column grid in the band under the compact header instead.
-  const phoneOrder = ['work', 'localhost', 'projects', 'hait', 'phonecoding', 'study', 'd22soso', 'play'];
+  const phoneOrder = ['work', 'tutoring', 'contract', 'localhost', 'projects', 'hait', 'phonecoding', 'study', 'd22soso', 'play'];
   function layoutHomes(width: number, height: number) {
     const land = phoneLandscape(width, height);
     const short = shortDesk(width, height);
@@ -2147,7 +2504,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   let skipEnter = reduced || Boolean(startWorld);
   const born = performance.now();
   const enterAt = new Map(
-    ['work', 'hait', 'localhost', 'projects', 'phonecoding', 'study', 'd22soso', 'play'].map((id, index) => [id, index]),
+    ['work', 'tutoring', 'contract', 'hait', 'localhost', 'projects', 'phonecoding', 'study', 'd22soso', 'play'].map((id, index) => [id, index]),
   );
   const settled = new Set<string>();
   function arrive(now: number, index: number) {
@@ -2192,8 +2549,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     // Pass 1: where every object is on screen. Names avoid these as well as each other.
     const boxes = new Map<string, { cx: number; top: number; bottom: number; half: number; rect: DOMRect }>();
     for (const floater of floaters) {
-      // Grids pin names to the resting spot, not the drifting object, so each row stays level.
-      const at = deskMode ? floater.group.position : floater.anchor;
+      if (!floater.group.visible) continue;
+      // Grids pin names to the resting spot, not the drifting object, so each row
+      // stays level. The carousel moves, so its names follow the object.
+      const at = deskMode || focusId ? floater.group.position : floater.anchor;
       // The live scale, so a world that has stepped forward is a real keep-out.
       const scale = Math.max(floater.group.scale.x, 0.001);
       const crown = toPx(at.x, at.y + floater.crownLocal * scale, at.z);
@@ -2212,9 +2571,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     for (const floater of floaters) {
       const button = labels.get(floater.id);
       if (!button) continue;
-      // The open panel names the world you picked. On a desktop the others keep
-      // their cards. A phone sheet has no room for them, and their objects are gone.
-      if (focusId === floater.id || (focusId && sheetMode())) {
+      // The open panel names the world you picked. Only the two neighbours
+      // peeking in at the sides keep their names, so you can see what is next.
+      if (focusId && (focusId === floater.id || Math.abs(floater.rel) !== 1 || floater.fade < 0.3)) {
         button.hidden = true;
         continue;
       }
@@ -2365,7 +2724,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     sky.position.z += (skyZ - sky.position.z) * ease(0.05);
     if (!reduced) sky.rotation.z = Math.sin(t * 0.021) * 0.05;
     const held = focusId ? stagePos() : null;
-    if (held && !sheetMode()) placeRing(held);
+    if (held) {
+      measureBand();
+      placeCarousel(held);
+    }
     // stagePos is the on-screen place while the camera looks at the origin.
     // An extra look offset used to pull the desk back under the side card.
     if (held) lookTo.set(0, 0, 0);
@@ -2407,19 +2769,37 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
             }
           }
         }
-        const dest = inspecting && held ? held : held && !sheetMode() ? floater.ring : floater.home;
-        floater.anchor.lerp(dest, ease(inspecting || focusId ? 0.12 : 0.09));
+        floater.fade += (fadeTarget(floater) - floater.fade) * ease(0.12);
+        if (floater.fade < 0.004) floater.fade = 0;
+        else if (floater.fade > 0.996) floater.fade = 1;
+        applyFade(floater);
+        // Off the carousel and fully faded: jump straight to its slot (wrapping
+        // round included), so it slides in from the right side when its turn comes.
+        const waiting = Boolean(held) && Math.abs(floater.rel) > 1;
+        const hidden = waiting && floater.fade === 0;
+        if (parked.has(floater.id) && (!waiting || hidden)) parked.delete(floater.id);
+        const dest = held ? (parked.has(floater.id) ? floater.anchor : floater.ring) : floater.home;
+        if (hidden) floater.anchor.copy(dest);
+        else floater.anchor.lerp(dest, ease(focusId ? 0.12 : 0.09));
         const drift = reduced || inspecting ? 0 : focusId ? 0.08 : hovering ? 0.35 : 1;
         const fx = Math.sin(t * 0.4 + floater.phase) * 0.16 * drift;
         const fy = Math.cos(t * 0.33 + floater.phase * 1.3) * 0.13 * drift + (hovering ? 0.14 : 0);
-        const nudge = inspecting ? slideX : !deskMode && !focusId ? swipe * 3.4 : 0;
+        // A drag moves the whole carousel with the finger; the phone grid leans with it.
+        const nudge = focusId ? slideX : !deskMode ? swipe * 3.4 : 0;
         floater.group.position.set(floater.anchor.x + fx + nudge, floater.anchor.y + fy, floater.anchor.z);
       }
       const drift = reduced || inspecting || k < 1 ? 0 : focusId ? 0.08 : hovering ? 0.35 : 1;
-      let wantScale = inspecting ? inspectScale(floater.span) : hovering ? floater.homeScale * 1.06 : focusId ? floater.homeScale * 0.7 : floater.homeScale;
+      let wantScale = floater.homeScale;
+      if (inspecting) wantScale = inspectScale(floater);
+      else if (focusId) {
+        wantScale = parked.has(floater.id)
+          ? floater.homeScale * 0.7
+          : nearScale(floater) * (Math.abs(floater.rel) === 1 ? 1 : 0.8);
+      } else if (hovering) wantScale = floater.homeScale * 1.06;
       if (!focusId) wantScale *= 0.62 + 0.38 * k;
       scaleTo.setScalar(wantScale);
-      floater.group.scale.lerp(scaleTo, ease(k < 1 ? 0.22 : 0.14));
+      if (focusId && Math.abs(floater.rel) > 1 && floater.fade === 0) floater.group.scale.copy(scaleTo);
+      else floater.group.scale.lerp(scaleTo, ease(k < 1 ? 0.22 : 0.14));
       let swing = 0;
       const sw = swings.get(floater.id);
       if (sw) {
@@ -2443,7 +2823,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       }
       if (floater.halo) {
         const off = yearFilter !== null && !activeIn(floater.world.when, yearFilter);
-        const level = off ? 0.03 : inspecting ? 0.55 : focusId ? 0.1 : hovering ? 0.8 : 0.42;
+        const level = inspecting ? 0.55 : focusId ? 0.3 * floater.fade : off ? 0.03 : hovering ? 0.8 : 0.42;
         const want = isLight ? 0 : level * k;
         floater.halo.opacity += (want - floater.halo.opacity) * ease(0.1);
       }

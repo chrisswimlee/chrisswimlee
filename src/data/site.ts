@@ -43,7 +43,7 @@ export const nav = [
   { href: '/#localhost', label: 'local-host.ai' },
 ];
 
-export const mail = `mailto:suyoung.lee99@gmail.com?subject=${encodeURIComponent('Pricing — Chris Swim Lee')}&body=${encodeURIComponent('Which tier: scoping call, architecture audit, custom build, or complete works\n\nWhat you need:\n\nConstraint:\n')}`;
+export const mail = `mailto:suyoung.lee99@gmail.com?subject=${encodeURIComponent('Pricing — Chris Swim Lee')}&body=${encodeURIComponent('Which tier: scoping call, architecture audit, custom build, complete works, tutoring (hourly or 10 sessions)\n\nWhat you need:\n\nConstraint:\n')}`;
 
 export const commercialMail = `mailto:support@local-host.ai?subject=${encodeURIComponent(
   'Connecting Captions commercial license',
@@ -950,9 +950,27 @@ export const about = {
   line: 'I studied proofs at Trinity and spent three years at Goldman building one reporting path. Now I build local software and teach.',
 };
 
-export const engage = {
-  heading: 'Pricing',
-  lede: 'Four fixed prices. Most projects start with a scoping call, then move to an audit, a custom build, or a complete works.',
+export const tutoringMail = `mailto:suyoung.lee99@gmail.com?subject=${encodeURIComponent('Tutoring — Chris Swim Lee')}&body=${encodeURIComponent('Student’s grade:\n\nClass (and AP exam date, if any):\n\nHourly or 10 sessions:\n')}`;
+
+export type EngageTier = { id?: string; name: string; price: string; unit: string; detail: string };
+
+export type EngageGroup = {
+  /** Also the section's anchor on /engage/. */
+  id: 'contract' | 'tutoring';
+  title: string;
+  /** Short label for the jump link at the top of /engage/. */
+  short: string;
+  promise: string;
+  tiers: EngageTier[];
+  notes: string[];
+  cta: string;
+  href: string;
+};
+
+const contractGroup: EngageGroup = {
+  id: 'contract',
+  title: 'Contract work',
+  short: 'Contract work',
   promise: 'Tell me which tier, what you need, and what the constraint is.',
   tiers: [
     {
@@ -980,17 +998,50 @@ export const engage = {
       detail: 'The site, product pages, install, and all the systems work to put it live.',
     },
   ],
-  notes: [
-    'New York or remote.',
-    'In your email, include the tier and the constraint.',
-  ],
+  notes: ['New York or remote.', 'In your email, include the tier and the constraint.'],
   cta: 'Request a scope',
   href: mail,
 };
 
+const tutoringGroup: EngageGroup = {
+  id: 'tutoring',
+  title: 'High school tutoring',
+  short: 'Tutoring',
+  promise:
+    'Math and computer science, one-on-one over video: algebra through precalculus, AP Calculus AB/BC, AP Statistics, AP Computer Science A and Principles, and Python.',
+  tiers: [
+    {
+      id: 'tutoring',
+      name: 'Hourly',
+      price: '$120',
+      unit: 'per hour, online',
+      detail: 'Book a session when the student needs one: homework, a test coming up, or AP exam prep.',
+    },
+    {
+      id: 'tutoring-10',
+      name: '10 sessions',
+      price: '$1,080',
+      unit: '10 hours, online',
+      detail: 'Ten one-hour sessions paid up front, so $108 an hour instead of $120. Booked at whatever pace the student needs.',
+    },
+  ],
+  notes: ['Online only.', 'In your email, include the student’s grade, the class, and any AP exam date.'],
+  cta: 'Email about tutoring',
+  href: tutoringMail,
+};
+
+export const engage = {
+  heading: 'Pricing',
+  lede: 'Contract work at fixed prices, from a scoping call to a complete build. And online tutoring for high school math and computer science, by the hour.',
+  groups: [contractGroup, tutoringGroup],
+};
+
+/** Every priced tier across both groups, for pages that quote one by id. */
+export const engageTiers = engage.groups.flatMap((group) => group.tiers);
+
 export const contact = {
   heading: 'Work with me',
-  lede: 'Scoping calls, architecture audits, custom builds, and complete works, all at fixed prices. Email me with what you need and the constraint.',
+  lede: 'Scoping calls, architecture audits, custom builds, complete works, and online high school math and CS tutoring, all at fixed prices. Email me with what you need and the constraint.',
   projectCta: 'Pricing',
   href: '/engage/',
 };

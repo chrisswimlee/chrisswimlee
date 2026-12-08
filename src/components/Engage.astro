@@ -1,22 +1,31 @@
 ---
-import { engage } from '../data/site';
+import { engage, site } from '../data/site';
 ---
 
-<div class="engage-block">
-  <p>{engage.promise}</p>
-  <ol class="engage-tiers">
-    {
-      engage.tiers.map((tier) => (
-        <li>
-          <p class="kicker">{tier.unit}</p>
-          <strong>{tier.name}</strong>
-          <p class="engage-price">{tier.price}</p>
-          <p class="engage-detail">{tier.detail}</p>
-        </li>
-      ))
-    }
-  </ol>
-  <ul class="services-notes">
-    {engage.notes.map((note) => <li>{note}</li>)}
-  </ul>
-</div>
+{
+  engage.groups.map((group) => (
+    <section class="engage-block engage-group" id={group.id} aria-labelledby={`${group.id}-title`}>
+      <header class="engage-group-head">
+        <h2 id={`${group.id}-title`}>{group.title}</h2>
+        <div class="engage-group-actions">
+          <a class="btn btn-solid" href={group.href}>{group.cta}</a>
+          <a class="btn" href={site.book}>Book a call</a>
+        </div>
+      </header>
+      <p>{group.promise}</p>
+      <ol class="engage-tiers">
+        {group.tiers.map((tier) => (
+          <li>
+            <p class="kicker">{tier.unit}</p>
+            <strong>{tier.name}</strong>
+            <p class="engage-price">{tier.price}</p>
+            <p class="engage-detail">{tier.detail}</p>
+          </li>
+        ))}
+      </ol>
+      <ul class="services-notes">
+        {group.notes.map((note) => <li>{note}</li>)}
+      </ul>
+    </section>
+  ))
+}

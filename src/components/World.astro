@@ -36,7 +36,7 @@ const payload: FloatWorld[] = await Promise.all(
             const out = await getImage({ src: image, width: 320, format: 'webp', quality: 82 });
             art = { src: out.src, alt: aspect.title, mark: true };
           }
-        } else if (panel !== 'none') {
+        } else if (panel !== 'none' && aspect.art.image) {
           const target = aspectIndex === 0 ? 760 : 480;
           const width = Math.min(target, aspect.art.image.width);
           const out = await getImage({ src: aspect.art.image, width, format: 'webp', quality: 76 });
@@ -82,7 +82,7 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
     </div>
   </div>
 
-  <p class="world-intro-hint"><span class="hint-fine">Swipe to spin · Click a world to open it</span><span class="hint-touch">Tap a world to open it</span></p>
+  <p class="world-intro-hint"><span class="hint-fine">Swipe to spin · Click a world to open it</span><span class="hint-touch">Tap a world or swipe to step through</span></p>
   <div class="world-labels" data-world-labels></div>
 
   <aside class="world-panel" data-world-panel aria-label="World" hidden>

@@ -17,7 +17,8 @@
   width: 100%;
   height: 100%;
   display: block;
-  touch-action: manipulation;
+  /* Sideways swipes belong to the galaxy; pinch-zoom stays with the browser. */
+  touch-action: pan-y pinch-zoom;
   cursor: default;
 }
 
@@ -66,7 +67,8 @@
   color: var(--ink);
   cursor: pointer;
   pointer-events: auto;
-  touch-action: manipulation;
+  /* A swipe that starts on a name still steps the galaxy. */
+  touch-action: pan-y pinch-zoom;
   font: inherit;
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55);
 }
@@ -244,6 +246,30 @@ html[data-theme='light'] .world-label {
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(16px);
   user-select: text;
+  /* The card scrolls up and down; a sideways swipe on it steps to the next one. */
+  touch-action: pan-y pinch-zoom;
+}
+
+.world-close {
+  float: right;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -0.55rem -0.6rem 0 0.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font: 300 1.9rem/1 var(--sans);
+  cursor: pointer;
+}
+
+.world-close:hover,
+.world-close:focus-visible {
+  color: var(--ink);
+  background: var(--accent-dim);
 }
 
 .world-kicker {
@@ -492,7 +518,9 @@ html.world-flat .world-archive {
     right: 0;
     bottom: 0;
     width: auto;
-    max-height: min(84dvh, calc(100dvh - var(--nav-offset, 68px) - 8px));
+    /* Short enough that the open world has the top of the screen to itself,
+       with its neighbours peeking in at the sides. The card scrolls inside. */
+    max-height: min(58dvh, calc(100dvh - var(--nav-offset, 68px) - 8px));
     border-bottom: 0;
     border-radius: 10px 10px 0 0;
     padding-bottom: max(1.2rem, calc(env(safe-area-inset-bottom) + 4.8rem));

@@ -269,7 +269,8 @@ html[data-theme='light'] {
   --star-warm: rgba(160, 112, 20, 0.55);
 }
 .world::before,
-.missing-sky {
+.missing-sky,
+.book-sky {
   content: '';
   position: absolute;
   inset: 0;
@@ -305,10 +306,17 @@ html[data-theme='light'] {
 .missing > :not(.missing-sky, .missing-code) {
   position: relative;
 }
-.missing-sky {
+.missing-sky,
+.book-sky {
   inset: 0 -50vw;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+}
+
+.book-sky {
+  inset: -2.5rem -50vw auto;
+  height: 28rem;
+  z-index: 0;
 }
 .missing-code {
   position: absolute;
