@@ -111,10 +111,20 @@ function put(parent: THREE.Object3D, mesh: THREE.Object3D, x: number, y: number,
 const texCache = new Map<string, THREE.Texture>();
 const loader = new THREE.TextureLoader();
 
+// Photos arrive after the scene is up. Until then a photo plane shows a dark
+// screen, then brightens into the picture instead of popping in.
+const texWaiters = new Map<THREE.Texture, (() => void)[]>();
+const PHOTO_WAIT = 0x1c2029;
+const PHOTO_FADE_MS = 650;
+
 function photoTexture(src: string) {
   const hit = texCache.get(src);
   if (hit) return hit;
-  const tex = loader.load(src);
+  const tex = loader.load(src, (loaded) => {
+    loaded.userData.ready = true;
+    for (const show of texWaiters.get(loaded) ?? []) show();
+    texWaiters.delete(loaded);
+  });
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.encoding = THREE.sRGBEncoding;
@@ -123,11 +133,39 @@ function photoTexture(src: string) {
   return tex;
 }
 
+function fadeInPhoto(mat: THREE.MeshBasicMaterial, tex: THREE.Texture) {
+  if (tex.userData.ready) {
+    mat.map = tex;
+    return;
+  }
+  // No map yet: an unloaded texture samples black whatever the colour.
+  mat.color.setHex(PHOTO_WAIT);
+  const show = () => {
+    mat.map = tex;
+    mat.needsUpdate = true;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      mat.color.setHex(0xffffff);
+      return;
+    }
+    const from = new THREE.Color(PHOTO_WAIT);
+    const to = new THREE.Color(0xffffff);
+    const start = performance.now();
+    const step = (now: number) => {
+      const u = Math.min(1, (now - start) / PHOTO_FADE_MS);
+      mat.color.copy(from).lerp(to, 1 - (1 - u) ** 3);
+      if (u < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  const waiting = texWaiters.get(tex);
+  if (waiting) waiting.push(show);
+  else texWaiters.set(tex, [show]);
+}
+
 function photo(src: string, w: number, h: number) {
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({ map: photoTexture(src), toneMapped: false }),
-  );
+  const mat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  fadeInPhoto(mat, photoTexture(src));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   mesh.name = 'face';
   return mesh;
 }
@@ -1158,6 +1196,8 @@ type Floater = {
   /** Visibility, eased every frame, and the value last written to the materials. */
   fade: number;
   shown: number;
+  /** Out-of-year dimming toward the sky, 0 to DIM_OFF. Shared with this world's shaders. */
+  dim: { value: number };
   phase: number;
   span: number;
   homeScale: number;
@@ -1190,6 +1230,29 @@ function objectSpan(group: THREE.Object3D) {
   spanBox.getSize(spanSize);
   const size = Math.max(spanSize.x, spanSize.y, spanSize.z);
   return Number.isFinite(size) && size > 0.05 ? Math.max(size, 0.8) : 0.8;
+}
+
+// Worlds outside the chosen year dim toward the sky colour but stay solid.
+// See-through objects showed their own back parts and flickered where they
+// crossed while the orbit turned; solid ones let the depth buffer sort them.
+const dimColor = { value: new THREE.Color() };
+const DIM_OFF = 0.86;
+
+function makeDimmable(mats: Floater['mats'], dim: { value: number }) {
+  for (const { mat } of mats) {
+    if (mat.userData.dimmable) continue;
+    mat.userData.dimmable = true;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uDim = dim;
+      shader.uniforms.uDimColor = dimColor;
+      shader.fragmentShader =
+        'uniform float uDim;\nuniform vec3 uDimColor;\n' +
+        shader.fragmentShader.replace(
+          '#include <fog_fragment>',
+          '#include <fog_fragment>\n\tgl_FragColor.rgb = mix( gl_FragColor.rgb, uDimColor, uDim );',
+        );
+    };
+  }
 }
 
 function collectMats(group: THREE.Object3D): Floater['mats'] {
@@ -1284,6 +1347,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     });
     scene.background = bg;
     scene.fog = new THREE.Fog(bg, 14, 34);
+    dimColor.value.copy(bg);
     // Stars and nebulae are tuned per theme; the dark station frames read
     // as cards against the pale sky, so only the sky elements change.
     for (const star of starMats) star.mat.color.setHex(light ? star.light : star.dark);
@@ -1407,6 +1471,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     group.traverse((obj) => (obj.userData.floaterId = world.id));
     galaxy.add(group);
     group.updateMatrixWorld(true);
+    const mats = collectMats(group);
+    const dim = { value: 0 };
+    makeDimmable(mats, dim);
     floaters.push({
       id: world.id,
       group,
@@ -1416,6 +1483,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       rel: 0,
       fade: 1,
       shown: 1,
+      dim,
       phase: i * 1.37,
       span,
       homeScale,
@@ -1427,7 +1495,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       crownLocal,
       footLocal,
       halfWLocal,
-      mats: collectMats(group),
+      mats,
       halo: null,
       slot: 0,
       ringX: 1,
@@ -1552,6 +1620,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   let orbitVel = 0;
   let orbitDir = 1;
   const orbitIdle = 0.000012;
+  // Wheel speed per pixel of scroll: one mouse notch (~100px) carries about one world over.
+  const wheelSpinRate = 0.000006;
+  // Until then a wheel spin coasts out even with the pointer resting on a world.
+  let wheelUntil = 0;
   // `axis` locks a touch to sideways or up-and-down once it has moved, so
   // scrolling the sheet never drags the carousel.
   let drag: { x: number; at: number; moved: number; vel: number; touch: boolean; axis: 'x' | 'y' | null } | null = null;
@@ -1601,7 +1673,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       if (floater.id === focusId) return 1;
       return Math.abs(floater.rel) === 1 ? (sheetMode() ? 0.55 : 0.5) : 0;
     }
-    return isYearOff(floater) ? 0.12 : 1;
+    return 1;
   }
 
   function applyFade(floater: Floater) {
@@ -2042,6 +2114,20 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     gestureFrames = 18;
   }
 
+  // A wheel adds speed rather than jumping the orbit, so it coasts out like a throw.
+  // Scrolling down turns the front of the ring to the left, like "next".
+  function wheelSpin(dy: number) {
+    if (reduced) {
+      spinByFinger(-dy, 16);
+      return;
+    }
+    wake(1400);
+    wheelUntil = performance.now() + 900;
+    const push = Math.max(-0.0009, Math.min(0.0009, -dy * wheelSpinRate));
+    orbitVel = Math.max(-0.004, Math.min(0.004, orbitVel + push));
+    if (Math.abs(orbitVel) > orbitIdle) orbitDir = Math.sign(orbitVel);
+  }
+
   function fromGalaxy(target: EventTarget | null) {
     if (!(target instanceof Element)) return false;
     if (target.closest('[data-world-panel], [data-world-rail], a, input, textarea, select')) return false;
@@ -2213,6 +2299,13 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     const dy = wheelPx(e.deltaY, e.deltaMode);
     const onPanel = Boolean(target?.closest('[data-world-panel]'));
     if (onPanel && Math.abs(dy) >= Math.abs(dx)) return;
+    // The homepage doesn't scroll, so an up-and-down wheel (a mouse, or two
+    // fingers on a trackpad) spins the orbit instead of doing nothing.
+    if (!focusId && deskMode && orbitGeo && Math.abs(dy) >= 0.8 && Math.abs(dy) > Math.abs(dx)) {
+      e.preventDefault();
+      wheelSpin(dy);
+      return;
+    }
     if (Math.abs(dx) < 0.8 || Math.abs(dx) <= Math.abs(dy)) return;
     e.preventDefault();
     const fingerX = -dx;
@@ -2695,7 +2788,8 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       const driving = (drag && drag.moved >= 5) || gesturing;
       if (!driving) {
         const settled = skipEnter || now - born > 2200;
-        const idle = !focusId && !hoverId && !reduced && settled ? orbitIdle * orbitDir : 0;
+        const wheeling = now < wheelUntil;
+        const idle = !focusId && (!hoverId || wheeling) && !reduced && settled ? orbitIdle * orbitDir : 0;
         const dt = Math.min(64, dtk * 16.667);
         // A throw coasts down to the slow idle turn; pointing at a world or opening one stops it.
         orbitVel += (idle - orbitVel) * (1 - Math.exp(-dt / (idle ? 900 : 260)));
@@ -2773,6 +2867,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
         if (floater.fade < 0.004) floater.fade = 0;
         else if (floater.fade > 0.996) floater.fade = 1;
         applyFade(floater);
+        const dimTo = isYearOff(floater) ? DIM_OFF : 0;
+        floater.dim.value += (dimTo - floater.dim.value) * ease(0.12);
+        if (Math.abs(dimTo - floater.dim.value) < 0.004) floater.dim.value = dimTo;
         // Off the carousel and fully faded: jump straight to its slot (wrapping
         // round included), so it slides in from the right side when its turn comes.
         const waiting = Boolean(held) && Math.abs(floater.rel) > 1;
