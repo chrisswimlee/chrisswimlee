@@ -22,22 +22,43 @@
   cursor: default;
 }
 
+.world :is(.world-panel, .world-peek, [data-go]) {
+  --tint: color-mix(in srgb, var(--world-color) 72%, var(--ink));
+}
+
+html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
+  --tint: color-mix(in srgb, var(--world-color) 38%, var(--ink));
+}
+
+.world svg {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
 .world-intro {
   position: absolute;
   z-index: 4;
   left: 50%;
   top: 50%;
   width: min(26rem, calc(100vw - 2.4rem));
-  transform: translate(-50%, -54%);
+  transform: translate(-50%, -50%);
   text-align: center;
   pointer-events: none;
-  transition:
-    opacity 780ms var(--ease-buoy, ease),
-    transform 920ms var(--ease-buoy, ease);
+  transition: opacity 380ms ease;
 }
 
 .world-intro .kicker {
   text-align: center;
+  font-size: clamp(0.62rem, 0.9vw, 0.73rem);
+  letter-spacing: 0.09em;
+  color: var(--ink);
+  text-wrap: balance;
 }
 
 .world-labels {
@@ -58,19 +79,28 @@
   flex-direction: column;
   align-items: center;
   gap: 0.1rem;
-  min-height: 44px;
   justify-content: center;
-  padding: 0.35rem 0.65rem;
+  /* The objects carry the scene, so a name is just type on the sky: no box.
+     The ::before below keeps the tap target 44px tall without drawing it. */
+  padding: 0.2rem 0.45rem;
   border: 0;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  border-radius: 999px;
+  background: transparent;
   color: var(--ink);
   cursor: pointer;
   pointer-events: auto;
   /* A swipe that starts on a name still steps the galaxy. */
   touch-action: pan-y pinch-zoom;
   font: inherit;
-  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.7),
+    0 0 18px rgba(0, 0, 0, 0.65);
+}
+
+.world-label::before {
+  content: '';
+  position: absolute;
+  inset: -10px -4px;
 }
 
 .world-label[hidden] {
@@ -92,37 +122,139 @@
   letter-spacing: -0.02em;
 }
 
-.world-label:hover strong,
-.world-label.is-on strong {
-  color: var(--accent);
+/* On a grid the whole cell is tappable, even through holes in the mesh. */
+.world:not(.is-orbit, .is-in) .world-label {
+  transform: translate(var(--grid-x), var(--grid-y)) translateX(-50%);
+  white-space: nowrap;
+}
+
+.world:not(.is-orbit, .is-in) .world-label::before {
+  inset: 0 auto auto 50%;
+  transform: translateX(-50%);
+  width: var(--grid-w);
+  height: var(--grid-h);
+}
+
+.world:not(.is-orbit, .is-in) .world-label small {
+  display: none;
 }
 
 .world-intro-hint {
   position: absolute;
   z-index: 4;
   left: max(0.85rem, env(safe-area-inset-left));
-  bottom: calc(max(0.65rem, env(safe-area-inset-bottom)) + 74px);
+  right: max(0.85rem, env(safe-area-inset-right));
+  bottom: calc(max(0.65rem, env(safe-area-inset-bottom)) + 58px);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
   margin: 0;
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 500 0.78rem/1.3 var(--sans);
   color: var(--muted);
   pointer-events: none;
   transition: opacity 640ms ease 520ms;
 }
 
-.world-intro-hint .hint-touch {
+.world-motion,
+.world-find {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.world-find:is(:hover, :focus-visible),
+.world-motion:hover,
+.world-motion.is-paused {
+  color: var(--warm);
+  border-color: currentColor;
+}
+
+.world-intro-hint .world-find {
+  margin-left: auto;
+  gap: 0.5rem;
+  padding-inline: 0.9rem;
+  font: 500 0.86rem var(--sans);
+}
+
+.world-find kbd {
+  padding: 0.12rem 0.35rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font: 500 0.7rem var(--mono);
+  color: var(--muted);
+}
+
+.world-panel-head .world-find {
+  margin-left: auto;
+  color: var(--muted);
+  border-color: transparent;
+  background: transparent;
+}
+
+.world-panel-head .world-find:is(:hover, :focus-visible) {
+  background: var(--accent-dim);
+  color: var(--ink);
+}
+
+.world-peek {
+  display: none;
+  min-width: 0;
+  max-width: min(28rem, 36vw);
+  padding: 0.15rem 0.6rem;
+  border-left: 2px solid var(--tint);
+}
+
+.world-peek strong {
+  font-weight: 500;
+  color: var(--tint);
+}
+
+.world-peek p {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+
+@media (pointer: fine) and (min-width: 801px) {
+  .world-intro-hint.has-preview > span { display: none; }
+  .has-preview .world-peek { display: block; }
+}
+
+@media (pointer: coarse), (max-width: 800px) {
+  .world-find kbd { display: none; }
+}
+
+@media (max-width: 380px) {
+  .world-intro-hint { gap: 0.4rem; font-size: 0.72rem; }
+  .world-intro-hint .world-find { padding-inline: 0.65rem; }
+}
+
+.world-motion svg {
+  fill: currentColor;
+  stroke: none;
+}
+
+.world-motion:not(.is-paused) .play,
+.world-motion.is-paused .pause,
+.world.is-orbit .hint-grid,
+.world:not(.is-orbit) .hint-orbit {
   display: none;
 }
 
-@media (max-width: 800px), (pointer: coarse) {
-  .world-intro-hint .hint-fine {
+@media (prefers-reduced-motion: reduce) {
+  .world-motion {
     display: none;
-  }
-
-  .world-intro-hint .hint-touch {
-    display: inline;
   }
 }
 
@@ -132,22 +264,10 @@
   opacity: 0;
 }
 
-.world:not(.is-ready) .world-intro-actions,
+.world:not(.is-ready) .world-intro-hint button,
 .world:not(.is-ready) .world-rail,
 .world:not(.is-ready) .world-label {
   pointer-events: none;
-}
-
-@media (min-width: 801px) {
-  .world:not(.is-ready) .world-intro {
-    transform: translate(-50%, -46%);
-  }
-}
-
-.world.is-ready .world-rail {
-  transition:
-    opacity 560ms ease 240ms,
-    transform 680ms var(--ease-buoy, ease) 240ms;
 }
 
 .world-panel[hidden] {
@@ -155,7 +275,7 @@
 }
 
 .world-intro h1 {
-  margin: 0.15rem 0 0.55rem;
+  margin: 0.35rem 0 0.5rem;
   font-family: var(--display);
   font-weight: 500;
   font-size: clamp(2.6rem, 5.5vw, 4.2rem);
@@ -169,13 +289,27 @@
 }
 
 .world-portrait {
-  width: 148px;
-  height: 148px;
-  margin: 0.2rem auto 0.35rem;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--warm) 50%, transparent);
-  border-radius: 6px;
+  position: relative;
+  width: 124px;
+  height: 124px;
+  margin: 0 auto 0.8rem;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--warm) 65%, transparent);
+  border-radius: 50%;
   pointer-events: none;
+}
+
+.world-portrait::after {
+  content: '';
+  position: absolute;
+  left: 85.35%;
+  top: 14.65%;
+  transform: translate(-50%, -50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warm);
+  box-shadow: 0 0 10px var(--warm);
 }
 
 .world-portrait img {
@@ -184,13 +318,39 @@
   height: 100%;
   object-fit: cover;
   object-position: center 20%;
+  border-radius: inherit;
 }
 
 .world-intro-lede {
-  /* The bio lives on /hire/ and in the text archive. The galaxy only
-     keeps the name and the two doors — otherwise the centre reads as
-     a résumé pasted over the stations. */
-  display: none;
+  max-width: 34rem;
+  margin: 0.45rem auto 0;
+  color: var(--ink);
+  font-size: clamp(0.98rem, 1.5vw, 1.12rem);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.world-proof {
+  display: flex;
+  justify-content: center;
+  gap: clamp(0.7rem, 2vw, 1.4rem);
+  margin: 0.85rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.world-proof li {
+  max-width: 8rem;
+  color: var(--muted);
+  font: 500 0.72rem/1.25 var(--sans);
+  text-wrap: balance;
+}
+
+.world-proof strong {
+  display: block;
+  color: var(--warm);
+  font: 500 1.25rem/1 var(--display);
+  letter-spacing: -0.03em;
 }
 
 .world-intro-actions {
@@ -198,8 +358,27 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
-  margin-top: 0.15rem;
+  margin-top: 1rem;
   pointer-events: auto;
+}
+
+.world-intro-actions .btn {
+  border-radius: 999px;
+  justify-content: center;
+}
+
+.world-intro-book:not(:hover) {
+  background: color-mix(in srgb, var(--bg) 38%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .world-intro-hire svg {
+    transition: transform 200ms ease;
+  }
+
+  .world-intro-hire:is(:hover, :focus-visible) svg {
+    transform: translateX(3px);
+  }
 }
 
 /* While a world is open the intro is faded out; its CTA must not stay
@@ -210,16 +389,24 @@
   transition-delay: 0ms;
 }
 
-.world.is-in .world-intro-actions {
+.world.is-in .world-intro-actions,
+.world.is-in .world-intro-hint button {
   pointer-events: none;
 }
 
-.world.is-in .world-labels {
-  pointer-events: none;
+/* Opened from a link: the intro was never shown, so don't fade it out. */
+.world.is-deep .world-intro,
+.world.is-deep .world-intro-hint {
+  transition: none;
 }
 
-html[data-theme='light'] .world-label {
-  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.95);
+/* Keep motion controls available after the instructions fade. */
+.world.has-spun .world-intro-hint span {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 400ms ease,
+    visibility 0s linear 400ms;
 }
 
 .world-archive-title {
@@ -238,32 +425,60 @@ html[data-theme='light'] .world-label {
   right: max(12px, env(safe-area-inset-right));
   bottom: 76px;
   width: min(400px, calc(42vw - 18px), calc(100vw - 24px));
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 1rem 1.05rem 1.2rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 20px 60px -28px rgb(0 0 0 / 55%);
   backdrop-filter: blur(16px);
   user-select: text;
-  /* The card scrolls up and down; a sideways swipe on it steps to the next one. */
+  touch-action: pan-y pinch-zoom;
+}
+
+.world-panel-head,
+.world-step {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.world-panel-head {
+  padding: 0.4rem 0.45rem 0.4rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+}
+
+[data-world-panel-body] {
+  flex: auto;
+  padding: 1rem 1.15rem 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font-size: 1rem;
+  outline-offset: -3px;
   touch-action: pan-y pinch-zoom;
 }
 
 .world-close {
-  float: right;
+  flex: none;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  margin: -0.55rem -0.6rem 0 0.6rem;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 50%;
   background: transparent;
   color: var(--muted);
-  font: 300 1.9rem/1 var(--sans);
   cursor: pointer;
+}
+
+.world-close svg {
+  width: 1.45rem;
+  height: 1.45rem;
 }
 
 .world-close:hover,
@@ -274,9 +489,9 @@ html[data-theme='light'] .world-label {
 
 .world-kicker {
   font: 500 0.72rem/1.2 var(--mono);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--tint);
 }
 
 .world-panel h2 {
@@ -342,46 +557,52 @@ html[data-theme='light'] .world-label {
 }
 
 .world-links a,
-.world-links button,
-.world-step button,
-.world-step a {
+.world-step button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   min-height: 44px;
-  padding: 0.55rem 0.85rem;
+  padding: 0.55rem 0.8rem;
   border: 1px solid var(--line-strong);
-  border-radius: 4px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink);
-  font: 500 0.72rem/1 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 0.86rem/1.1 var(--sans);
   text-decoration: none;
   cursor: pointer;
 }
 
+.world-links a:first-child,
 .world-links a:hover,
-.world-links button:hover,
-.world-step button:hover,
-.world-step a:hover {
+.world-step button:hover {
   color: var(--bg);
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--tint);
+  border-color: var(--tint);
+}
+
+.world-links a:first-child:hover {
+  background: var(--ink);
+  border-color: var(--ink);
 }
 
 .world-step {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  padding: 0.65rem 0.9rem;
+  border-top: 1px solid var(--line);
   font: 500 0.72rem/1 var(--mono);
   letter-spacing: 0.08em;
-  text-transform: uppercase;
+  white-space: nowrap;
   color: var(--muted);
 }
 
-/* Chapter rail: rectangular segments, not dots. */
+@media (max-width: 360px), (min-width: 801px) and (max-width: 900px) {
+  .world-step button {
+    padding-inline: 0.52rem;
+    font-size: 0.78rem;
+  }
+}
+
+/* The dock stays in reach when the panel is open. */
 .world-rail {
   position: absolute;
   z-index: 4;
@@ -389,13 +610,17 @@ html[data-theme='light'] .world-label {
   right: max(0.7rem, env(safe-area-inset-right));
   bottom: max(0.65rem, env(safe-area-inset-bottom));
   display: flex;
-  gap: 0.4rem;
-  padding: 0.45rem;
+  gap: 0.12rem;
+  padding: 0.32rem;
+  width: fit-content;
+  max-width: calc(100% - 1.4rem);
+  margin-inline: auto;
   overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 8px 28px -14px rgb(0 0 0 / 50%);
   scrollbar-width: none;
   transition:
     opacity 560ms ease 240ms,
@@ -410,39 +635,43 @@ html[data-theme='light'] .world-label {
   display: none;
 }
 
-.world-rail button {
-  flex: 1 0 auto;
+.world-rail [data-go] {
+  flex: none;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.2rem;
-  min-width: max-content;
-  min-height: 48px;
-  padding: 0.45rem 0.5rem;
+  align-items: center;
+  gap: 0.42rem;
+  min-height: 36px;
+  padding: 0.4rem clamp(0.46rem, 0.8vw, 0.85rem);
   border: 0;
-  border-top: 3px solid var(--line-strong);
-  border-radius: 2px;
+  border-radius: 999px;
   background: transparent;
-  color: var(--muted);
-  font: 500 0.74rem/1.1 var(--sans);
+  color: var(--ink);
+  font: 500 0.8rem/1.1 var(--sans);
   white-space: nowrap;
   cursor: pointer;
+  outline-offset: -2px;
 }
 
-.world-rail button small {
-  font: 500 0.68rem/1 var(--mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+.world-rail [data-go]::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: var(--tint);
+  border-radius: 50%;
 }
 
-.world-rail button[aria-current] {
-  color: var(--ink);
-  border-top-color: var(--accent);
-  background: var(--accent-dim);
+.world-rail [data-go]:is(.is-hover, :hover, :focus-visible, .is-year-on) {
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 14%, transparent);
 }
 
-.world-rail button:hover {
-  color: var(--ink);
+.world-rail [data-go][aria-current] {
+  color: var(--bg);
+  background: var(--tint);
+}
+
+.world-rail [aria-current]::before {
+  background: currentColor;
 }
 
 .world-archive {
@@ -486,8 +715,9 @@ html.world-flat .world-archive {
   }
 
   .world-portrait {
-    width: 104px;
-    height: 104px;
+    width: 96px;
+    height: 96px;
+    margin-bottom: 0.6rem;
   }
 
   /* On phones the worlds sit in a grid below the intro, so the CTAs have room. */
@@ -495,9 +725,26 @@ html.world-flat .world-archive {
     margin-top: 0.6rem;
   }
 
+  .world-intro-lede {
+    font-size: 0.92rem;
+  }
+
+  .world-proof {
+    gap: 0.55rem;
+  }
+
+  .world-proof li {
+    flex: 1 1 0;
+    font-size: 0.66rem;
+  }
+
+  .world-proof strong {
+    font-size: 1.05rem;
+  }
+
   .world-intro-actions .btn {
-    padding: 0.55rem 0.9rem;
-    font-size: 0.7rem;
+    padding: 0.55rem clamp(0.58rem, 3vw, 1rem);
+    font-size: 0.8rem;
   }
 
   .world-label strong {
@@ -505,10 +752,6 @@ html.world-flat .world-archive {
   }
 
   .world-label small {
-    display: none;
-  }
-
-  .world-intro-lede {
     display: none;
   }
 
@@ -522,8 +765,21 @@ html.world-flat .world-archive {
        with its neighbours peeking in at the sides. The card scrolls inside. */
     max-height: min(58dvh, calc(100dvh - var(--nav-offset, 68px) - 8px));
     border-bottom: 0;
-    border-radius: 10px 10px 0 0;
-    padding-bottom: max(1.2rem, calc(env(safe-area-inset-bottom) + 4.8rem));
+    border-radius: 22px 22px 0 0;
+    padding-bottom: calc(62px + max(0.65rem, env(safe-area-inset-bottom)));
+  }
+
+  .world-panel-head {
+    padding-block: 0.15rem;
+  }
+
+  .world-rail {
+    z-index: 6;
+  }
+
+  .world-rail [data-go] {
+    min-height: 44px;
+    padding-inline: 0.8rem;
   }
 
   .world-art img {
@@ -531,10 +787,68 @@ html.world-flat .world-archive {
   }
 }
 
-/* Light mode: pale glass labels vanish on the pale sky, so give them a solid card. */
+/* Most phones lose 100–150px to the browser's bars, and a stacked intro then
+   leaves the worlds as thumbnails. Below 760px tall the photo moves beside the
+   name, so the header is half as tall and the grid gets the room. */
+@media (max-width: 800px) and (max-height: 760px) and (orientation: portrait) {
+  .world-intro {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'photo kicker'
+      'photo name'
+      'actions actions';
+    align-items: center;
+    column-gap: 0.8rem;
+    text-align: left;
+  }
+
+  .world-intro .kicker {
+    grid-area: kicker;
+    align-self: end;
+    margin: 0;
+    text-align: left;
+    font-size: 0.62rem;
+    line-height: 1.45;
+  }
+
+  .world-portrait {
+    grid-area: photo;
+    width: 68px;
+    height: 68px;
+    margin: 0;
+  }
+
+  .world-intro h1 {
+    grid-area: name;
+    align-self: start;
+    margin: 0.2rem 0 0;
+    font-size: clamp(1.7rem, 8.4vw, 2.2rem);
+    white-space: nowrap;
+  }
+
+  .world-intro-lede,
+  .world-proof {
+    display: none;
+  }
+
+  .world-intro-actions {
+    grid-area: actions;
+    flex-wrap: nowrap;
+    margin-top: 0.75rem;
+  }
+
+  .world-intro-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: nowrap;
+  }
+}
+
+/* Light mode: bare type vanishes on the pale sky, so keep a small soft pill. */
 html[data-theme='light'] .world-label {
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  box-shadow: 0 0 0 1px var(--line-strong), 0 6px 18px -10px rgba(28, 36, 46, 0.45);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 0 0 1px var(--line), 0 4px 14px -8px rgba(28, 36, 46, 0.4);
   text-shadow: none;
 }
 
@@ -562,7 +876,7 @@ html[data-theme='light'] .world-label {
   }
 
   .world-panel {
-    background: var(--bg);
+    background: var(--surface);
   }
 
   .world-rail {
@@ -587,33 +901,31 @@ html[data-theme='light'] .world-label {
   right: 0;
   bottom: -3px;
   height: 1px;
-  background: var(--accent);
+  background: var(--tint);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 380ms var(--ease-buoy, ease);
 }
 
-.world-label.is-hover strong,
-.world-label:hover strong {
-  color: var(--accent);
+.world-label:is(.is-hover, :hover, :focus-visible) :is(strong, small) {
+  color: var(--tint);
 }
 
-.world-label.is-hover strong::after,
-.world-label:hover strong::after {
+.world-label:is(.is-hover, :hover, :focus-visible) strong::after {
   transform: scaleX(1);
 }
 
 .world-rail button {
   transition:
     color 200ms ease,
-    border-top-color 260ms ease,
+    opacity 200ms ease,
     background-color 260ms ease;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   /* The panel slides in from its edge, then its lines follow one by one. */
   .world-panel:not([hidden]) {
-    animation: world-panel-in 560ms var(--ease-buoy, ease) both;
+    animation: world-panel-in 380ms var(--ease-buoy, ease) both;
   }
 
   .world-panel.is-leaving {
@@ -622,8 +934,8 @@ html[data-theme='light'] .world-label {
   }
 
   [data-world-panel-body] > * {
-    animation: world-line-in 520ms var(--ease-buoy, ease) both;
-    animation-delay: calc(120ms + var(--i, 0) * 45ms);
+    animation: world-line-in 360ms var(--ease-buoy, ease) both;
+    animation-delay: calc(60ms + var(--i, 0) * 30ms);
   }
 
   [data-world-panel-body][data-dir='next'] > * {
@@ -642,9 +954,7 @@ html[data-theme='light'] .world-label {
   }
 
   .world-links a,
-  .world-links button,
-  .world-step button,
-  .world-step a {
+  .world-step button {
     transition:
       color 180ms ease,
       background-color 180ms ease,
@@ -653,7 +963,6 @@ html[data-theme='light'] .world-label {
   }
 
   .world-links a:active,
-  .world-links button:active,
   .world-step button:active,
   .world-rail button:active {
     transform: scale(0.96);
@@ -729,15 +1038,13 @@ html[data-theme='light'] .world-label {
 
 /* --- Year scrubber, leading the rail so it is not a second bar ------------- */
 .world-years {
-  position: static;
-  z-index: 1;
   flex: 0 0 auto;
   align-self: center;
   display: flex;
   align-items: center;
   gap: 0.45rem;
   margin-right: 0.2rem;
-  padding-right: 0.7rem;
+  padding: 0 0.45rem 0 0.75rem;
   border-right: 1px solid var(--line);
   font: 500 0.68rem/1 var(--mono);
   letter-spacing: 0.1em;
@@ -746,64 +1053,87 @@ html[data-theme='light'] .world-label {
   transition: opacity 400ms ease;
 }
 .world-years input {
-  width: 7.5rem;
-  accent-color: var(--accent);
+  width: 6rem;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--warm);
   cursor: ew-resize;
 }
-.world-years-kicker {
-  color: var(--muted);
-}
-.world-years output {
-  min-width: 2.6em;
-  font: 500 0.72rem/1 var(--mono);
-  letter-spacing: 0.08em;
-  color: var(--ink);
-}
-.world-years button[hidden] {
-  display: none;
+
+@media (forced-colors: none) {
+  .world-years input {
+    appearance: none;
+    background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 3px no-repeat;
+  }
+
+  .world-years input::-webkit-slider-thumb {
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--warm);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--warm) 15%, transparent);
+  }
+
+  .world-years input::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border: none;
+    border-radius: 50%;
+    background: var(--warm);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--warm) 15%, transparent);
+  }
 }
 .world-years button {
+  width: 3.65rem;
   min-height: 32px;
-  padding: 0 0.6rem;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
-  color: var(--ink);
-  font: inherit;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: var(--warm);
+  background: color-mix(in srgb, var(--warm) 12%, transparent);
+  font: 500 0.78rem/1 var(--mono);
   cursor: pointer;
 }
-.world:not(.is-ready) .world-years {
-  opacity: 0;
-  pointer-events: none;
+.world-years button:disabled {
+  background: transparent;
+  color: var(--ink);
+  cursor: default;
+}
+.world-years button:enabled:hover {
+  color: var(--bg);
+  background: var(--warm);
 }
 .world-label {
   transition: opacity 320ms ease;
 }
-.world-label.is-off {
-  opacity: 0.28;
+.world-label.is-off:not(.is-hover, :focus-visible),
+.world.is-year:not(.is-in) .world-rail [data-go]:not(.is-year-on, .is-hover, :focus-visible) {
+  opacity: 0.45;
 }
-.world.is-year .world-rail button:not(.is-year-on) {
-  opacity: 0.4;
-}
-.world-rail button.is-year-on {
-  color: var(--ink);
-  border-top-color: var(--accent);
-}
-html.world-flat .world-years {
-  display: none !important;
+.world.is-in .world-years {
+  display: none;
 }
 /* Phones list the worlds as a grid and hide the rail, so the scrubber goes too. */
-@media (max-width: 800px), (pointer: coarse) {
+@media (max-width: 800px), (pointer: coarse), (orientation: portrait) {
   .world-years {
     display: none;
   }
 }
 
+@media (min-width: 801px) and (max-width: 1040px) {
+  .world-rail [data-go]::before {
+    display: none;
+  }
+
+  .world-years input {
+    width: 4.5rem;
+  }
+}
+
 /* Short laptops: a centred intro leaves no room for the trophy between the
    name and the rail. Park the intro under the nav and let the galaxy use the rest. */
-@media (min-width: 900px) and (min-height: 521px) and (max-height: 760px) {
+@media (min-width: 801px) and (min-height: 521px) and (max-height: 760px) {
   .world-intro,
   .world:not(.is-ready) .world-intro {
     top: calc(var(--nav-offset, 68px) + 0.3rem);
@@ -813,23 +1143,23 @@ html.world-flat .world-years {
 
 /* Up to 860px tall the intro stays in the middle of the orbit, a size smaller,
    so the ring has room to clear it. */
-@media (min-width: 900px) and (min-height: 521px) and (max-height: 860px) {
+@media (min-width: 801px) and (min-height: 521px) and (max-height: 860px) {
 
   .world-portrait {
-    width: 84px;
-    height: 84px;
-    margin: 0.05rem auto 0.15rem;
+    width: clamp(76px, 11vh, 95px);
+    height: clamp(76px, 11vh, 95px);
+    margin: 0 auto 0.5rem;
   }
 
   .world-intro h1 {
     margin-bottom: 0.35rem;
-    font-size: clamp(1.85rem, 3.6vw, 2.7rem);
+    font-size: clamp(2.25rem, 3.8vw, 3.1rem);
   }
 }
 
 /* iPad portrait is wider than a phone, so the desktop intro stayed centred
    and the grid packed into the bottom of the screen. Pin the intro up top. */
-@media (orientation: portrait) and (max-width: 1100px) {
+@media (orientation: portrait) {
   .world-intro,
   .world:not(.is-ready) .world-intro {
     top: calc(var(--nav-offset, 68px) + 0.85rem);
@@ -840,10 +1170,6 @@ html.world-flat .world-years {
     opacity: 0;
     pointer-events: none;
     visibility: hidden;
-  }
-
-  .world:not(.is-in) .world-years {
-    display: none;
   }
 
   .world:not(.is-in) .world-intro-hint {
@@ -868,7 +1194,9 @@ html.world-flat .world-years {
     text-align: left;
   }
 
-  .world-intro .kicker {
+  .world-intro .kicker,
+  .world-intro-lede,
+  .world-proof {
     display: none;
   }
 
@@ -886,17 +1214,20 @@ html.world-flat .world-years {
     text-align: left;
   }
 
+  /* Side by side: stacked, they doubled the header's height and the grid
+     below lost a row's worth of room. */
   .world-intro-actions {
     margin: 0;
     flex: none;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.3rem;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
   }
 
   .world-intro-actions .btn {
-    padding: 0.4rem 0.65rem;
-    font-size: 0.62rem;
+    justify-content: center;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.66rem;
+    white-space: nowrap;
   }
 
   .world:not(.is-in) .world-rail {
@@ -921,56 +1252,67 @@ html.world-flat .world-years {
     font-size: 0.82rem;
   }
 
-  .world-intro-hint .hint-fine {
+  .world-panel {
+    top: calc(var(--nav-offset, 52px) + 4px);
+    left: auto;
+    right: 0;
+    width: max(300px, 52vw);
+    max-height: none;
+    bottom: calc(62px + max(0.65rem, env(safe-area-inset-bottom)));
+    padding-bottom: 0;
+    border-radius: 16px;
+  }
+
+  .world.is-in .world-labels {
     display: none;
   }
 
-  .world-intro-hint .hint-touch {
-    display: inline;
+  .world-step button {
+    padding-inline: 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .world-panel-head,
+  .world-step {
+    padding-block: 0.15rem;
   }
 }
 
-/* --- Desktop: a slim bar, so the scene keeps the room ---------------------- */
 @media (min-width: 801px) and (pointer: fine) {
-  .world-rail {
-    width: fit-content;
-    max-width: calc(100% - 1.4rem);
-    margin-inline: auto;
-    gap: 0.15rem;
-    padding: 0.25rem 0.35rem;
-    border-radius: 999px;
-  }
-
-  .world-rail button {
-    flex: 0 0 auto;
-    flex-direction: row;
-    align-items: center;
-    min-height: 30px;
-    padding: 0.3rem 0.6rem;
-    border-top: 0;
-    border-radius: 999px;
-  }
-
-  /* Dates live on each world's card; the bar only names them. */
-  .world-rail button small {
-    display: none;
-  }
-
-  .world-rail button.is-year-on {
-    background: var(--accent-dim);
-  }
-
-  .world-years {
-    padding-left: 0.5rem;
-  }
-
-  .world-years input {
-    width: 6rem;
-  }
-
   .world.is-orbit .world-canvas {
     cursor: grab;
     touch-action: none;
+  }
+
+  /* The objects carry the scene, so the ring only names them. The category
+     line floats above the name on hover, out of the layout, so the label's
+     measured size (and its place on screen) doesn't change. */
+  .world.is-orbit .world-label small {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% - 0.1rem);
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    transition:
+      opacity 200ms ease,
+      transform 260ms var(--ease-buoy, ease);
+    pointer-events: none;
+  }
+
+  .world.is-orbit .world-label.is-lead strong {
+  font-size: 1.18rem;
+}
+
+.world.is-orbit .world-label:not(.is-lead, .is-hover, :hover, :focus-visible) {
+  color: color-mix(in srgb, var(--ink) 68%, transparent);
+}
+
+.world.is-orbit .world-label:hover small,
+  .world.is-orbit .world-label.is-hover small,
+  .world.is-orbit .world-label:focus-visible small {
+    opacity: 1;
+    transform: translate(-50%, 0);
   }
 }
 

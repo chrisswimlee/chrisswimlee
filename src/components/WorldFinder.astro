@@ -1,0 +1,198 @@
+---
+import { worldData } from '../data/worlds';
+---
+
+<dialog id="world-finder" aria-label="Search portfolio">
+  <div class="finder-shell">
+    <header>
+      <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="6" /><path d="m13 13 4.5 4.5" /></svg>
+      <input type="search" aria-label="Search portfolio" placeholder="Search roles, projects, skills…" autocomplete="off" />
+      <button type="button" aria-label="Close search">
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M5 15 15 5" /></svg>
+      </button>
+    </header>
+    <div class="finder-results">
+      {worldData.worlds.flatMap((world) => world.aspects.map((aspect) => (
+        <a href={`#${aspect.id}`} style={`--marker: ${world.accent}`}
+          aria-label={`${world.name}: ${aspect.title}`} aria-describedby={`match-${aspect.id}`}>
+          <small>{world.name}</small>
+          <strong>{aspect.title}</strong>
+          <span id={`match-${aspect.id}`}>{aspect.line}</span>
+          <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6" /></svg>
+        </a>
+      )))}
+      <p hidden>No matches. Try a company, project, or skill.</p>
+    </div>
+    <footer>
+      <span role="status"></span>
+      <span class="finder-keys" aria-hidden="true">↑ ↓ Navigate · Enter Open · Esc Close</span>
+    </footer>
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    width: min(36rem, 94vw);
+    margin: max(10dvh, 50dvh - 18rem) auto auto;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 20px;
+    box-shadow: 0 24px 90px -20px rgb(0 0 0 / 55%);
+  }
+
+  dialog::backdrop {
+    background: rgb(3 6 15 / 58%);
+    backdrop-filter: blur(6px);
+  }
+
+  .finder-shell {
+    display: flex;
+    flex-direction: column;
+    max-height: min(36rem, 80dvh);
+  }
+
+  header, footer {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--muted);
+  }
+
+  header {
+    padding: 0.55rem 0.65rem 0.55rem 1.2rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  svg {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.7rem 0;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font: 400 1.05rem var(--sans);
+    outline: none;
+  }
+
+  input::placeholder { color: var(--muted); }
+  header:focus-within { color: var(--warm); border-color: currentColor; }
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    cursor: pointer;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+  }
+
+  button:hover { color: var(--ink); background: var(--surface-2); }
+
+  .finder-results {
+    min-height: 0;
+    padding: 0.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  a:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.2rem 1rem;
+    padding: 0.8rem;
+    border-radius: 12px;
+    line-height: 1.3;
+    color: var(--ink);
+    text-decoration: none;
+    outline-offset: -2px;
+  }
+
+  a:is(:hover, :focus) {
+    background: color-mix(in srgb, var(--marker) 12%, transparent);
+  }
+
+  small, footer {
+    font: 500 0.7rem/1.4 var(--mono);
+    color: var(--muted);
+  }
+
+  small {
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+  }
+
+  small::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 0.45rem;
+    border-radius: 50%;
+    background: var(--marker);
+  }
+
+  strong { font: 500 1.2rem/1.2 var(--display); }
+  a span {
+    font-size: 0.86rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  a :global(mark) {
+    color: var(--warm);
+    background: color-mix(in srgb, var(--warm) 14%, transparent);
+    border-radius: 3px;
+  }
+
+  a svg {
+    grid-area: 1 / 2 / 4;
+    color: var(--muted);
+  }
+
+  p { margin: 2rem 1rem; text-align: center; font-size: 1rem; }
+  footer {
+    justify-content: space-between;
+    padding: 0.8rem 1.25rem;
+    border-top: 1px solid var(--line);
+  }
+
+  @media (pointer: coarse), (max-width: 500px) {
+    dialog { margin: max(1rem, env(safe-area-inset-top)) auto auto; }
+    .finder-shell { max-height: min(36rem, 88dvh); }
+    header { padding: 0.25rem 0.3rem 0.25rem 0.85rem; gap: 0.5rem; }
+    input { font-size: 1rem; }
+    a:not([hidden]) { padding: 0.65rem; gap: 0.2rem 0.5rem; }
+    strong { font-size: 1.07rem; }
+    .finder-keys { display: none; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog[open] { animation: finder-in 200ms var(--ease-buoy); }
+    @keyframes finder-in {
+      from { opacity: 0; transform: translateY(8px) scale(0.99); }
+    }
+  }
+</style>

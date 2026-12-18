@@ -1863,15 +1863,17 @@ html[data-theme='light'] .book-stage {
   .nav-links {
     display: none;
     position: absolute;
-    left: 0;
-    right: 0;
+    /* Edge to edge: the nav row is inset by the page margin, so reach past it
+       to the screen's edges and pad the links back in line with the content. */
+    left: calc(50% - 50vw);
+    right: calc(50% - 50vw);
     top: 100%;
     z-index: 22;
     flex-direction: column;
     align-items: stretch;
     gap: 0;
     margin-left: 0;
-    padding: 0.75rem 0 1.4rem;
+    padding: 0.75rem calc(50vw - 50%) 1.4rem;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     min-height: calc(100dvh - var(--nav-offset, var(--nav-h)) - env(safe-area-inset-top, 0px));
@@ -1881,21 +1883,34 @@ html[data-theme='light'] .book-stage {
     display: flex;
   }
 
-  .nav-links a {
+  /* A full-screen menu: the links are set like headings, one per row. */
+  .nav-links a:not(.nav-resume) {
     display: flex;
     align-items: center;
-    padding: 0.85rem 0.1rem;
+    padding: 0.7rem 0.1rem;
+    min-height: 56px;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--display);
+    font-size: 1.7rem;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    text-transform: none;
+  }
+
+  .nav-links .nav-resume {
+    display: flex;
+    align-items: center;
     min-height: 48px;
-    font-size: 0.84rem;
   }
 
   .nav-links a.is-active::after,
-  .nav-links a[aria-current='location']::after {
+  .nav-links a[aria-current='location']::after,
+  .nav-links a[aria-current='page']::after {
     display: none;
   }
 
   .nav-links .nav-resume {
-    margin: 0.55rem 0 0.15rem;
+    margin: 1.1rem 0 0.15rem;
     justify-content: center;
   }
 
@@ -2258,6 +2273,13 @@ html[data-theme='light'] .book-stage {
 }
 
 @media (max-width: 640px) {
+  /* Google stacks the calendar and the times on narrow screens, about 1,400px
+     at phone width. A frame that tall never scrolls inside itself, so a swipe
+     on it moves the page instead of getting stuck in the calendar. */
+  .book-frame {
+    height: 1480px;
+  }
+
   .section {
     padding-block: 2.6rem;
   }
@@ -2393,8 +2415,11 @@ html[data-theme='light'] .book-stage {
     justify-content: center;
   }
 
+  /* Buttons share the row by their own width and never break a label in two;
+     one that doesn't fit drops to the next row. */
   .work-piece .card-links .btn {
-    flex: 1 1 0;
+    flex: 1 1 auto;
+    white-space: nowrap;
   }
 
   .work-piece .card-links .btn-solid,

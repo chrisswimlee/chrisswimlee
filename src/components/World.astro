@@ -1,14 +1,19 @@
 ---
 import { Image, getImage } from 'astro:assets';
+import WorldFinder from './WorldFinder.astro';
 import '../styles/world.css';
 import { worldData } from '../data/worlds';
-import { site } from '../data/site';
+import { hire, site } from '../data/site';
 import type { FloatWorld } from '../scripts/float';
 
 const { worlds, overview } = worldData;
 const nameAt = overview.title.indexOf(overview.accent);
 const nameLead = nameAt >= 0 ? overview.title.slice(0, nameAt) : overview.title;
 const nameTail = nameAt >= 0 ? overview.title.slice(nameAt + overview.accent.length) : '';
+const proof = [hire.proof[1], hire.proof[0], hire.proof[3]].map((item, index) => ({
+  value: item.value,
+  label: ['feed to book', 'faster reporting', 'teams on the pipelines'][index],
+}));
 
 const payload: FloatWorld[] = await Promise.all(
   worlds.map(async (world) => ({
@@ -61,7 +66,6 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
   <canvas class="world-canvas" data-world-canvas aria-hidden="true"></canvas>
 
   <div class="world-intro" data-world-intro>
-    <p class="kicker">{overview.kicker}</p>
     <figure class="world-portrait">
       <Image
         src={site.photo}
@@ -75,18 +79,66 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
       />
     </figure>
     <h1>{nameLead}<em>{overview.accent}</em>{nameTail}</h1>
+    <p class="kicker">{overview.kicker}</p>
     <p class="world-intro-lede">{overview.lede}</p>
+    <ul class="world-proof">
+      {proof.map((item) => <li><strong>{item.value}</strong> {item.label}</li>)}
+    </ul>
     <div class="world-intro-actions">
-      <a class="btn btn-solid world-intro-hire" href="/hire/">Hiring? See my technical work</a>
-      <a class="btn world-intro-book" href="/book/">Book a call</a>
+      <a class="btn btn-solid world-intro-hire" href="/hire/">
+        See the work
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6" /></svg>
+      </a>
+      <a class="btn world-intro-book" href="/book/">
+        <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="13.5" rx="2.5" /><path d="M6 2v4m8-4v4M3 9h14" /></svg>
+        Book a call
+      </a>
     </div>
   </div>
 
-  <p class="world-intro-hint"><span class="hint-fine">Scroll or drag to spin · Click a world to open it</span><span class="hint-touch">Tap a world or swipe to step through</span></p>
+  <div class="world-intro-hint">
+    <button class="world-motion" type="button" data-motion aria-label="Pause motion" title="Pause motion">
+      <svg aria-hidden="true" viewBox="0 0 20 20">
+        <path class="pause" d="M6 4h2.5v12H6zm5.5 0H14v12h-2.5z" />
+        <path class="play" d="M6 3.5 16.5 10 6 16.5z" />
+      </svg>
+    </button>
+    <span class="hint-orbit">Drag or scroll to spin · Click to explore</span>
+    <span class="hint-grid">Select a world to explore</span>
+    <div class="world-peek" data-world-peek aria-hidden="true">
+      <strong></strong>
+      <p></p>
+    </div>
+    <button type="button" class="world-find" data-find aria-haspopup="dialog" aria-controls="world-finder" aria-keyshortcuts="/">
+      <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="6" /><path d="m13 13 4.5 4.5" /></svg>
+      Search
+      <kbd aria-hidden="true">/</kbd>
+    </button>
+  </div>
   <div class="world-labels" data-world-labels></div>
 
-  <aside class="world-panel" data-world-panel aria-label="World" hidden>
-    <div data-world-panel-body></div>
+  <aside class="world-panel" id="world-panel" data-world-panel aria-label="World" hidden>
+    <header class="world-panel-head">
+      <p class="world-kicker" data-world-kicker></p>
+      <button type="button" class="world-find" data-find aria-label="Search portfolio" aria-haspopup="dialog" aria-controls="world-finder" title="Search portfolio (/)">
+        <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="6" /><path d="m13 13 4.5 4.5" /></svg>
+      </button>
+      <button type="button" class="world-close" data-close-panel aria-label="Back to the galaxy" title="Back to the galaxy (Esc)">
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M5 15 15 5" /></svg>
+      </button>
+    </header>
+    <div data-world-panel-body tabindex="0" role="region" aria-label="Details"></div>
+    <div class="world-step">
+      <button type="button" data-step="-1">
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10H3m6-6-6 6 6 6" /></svg>
+        <span></span>
+      </button>
+      <span data-counter></span>
+      <button type="button" data-step="1">
+        <span></span>
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6" /></svg>
+      </button>
+    </div>
   </aside>
 
   <nav class="world-rail" data-world-rail aria-label="Worlds"></nav>
@@ -125,6 +177,23 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
     }
   </div>
   <script id="world-payload" type="application/json" set:html={json} />
+  <script is:inline>
+    // A link straight to a world (/#stealth) opens it once the 3D scene loads.
+    // Hide the name and buttons before the first paint, or they show over the
+    // object and then fade out.
+    (() => {
+      const id = decodeURIComponent(location.hash.slice(1));
+      const root = document.querySelector('[data-world]');
+      const node = document.getElementById('world-payload');
+      if (!id || !root || !node) return;
+      try {
+        const worlds = JSON.parse(node.textContent || '[]');
+        if (worlds.some((w) => w.id === id || (w.aspects || []).some((a) => a.id === id))) {
+          root.classList.add('is-in', 'is-deep');
+        }
+      } catch {}
+    })();
+  </script>
   <noscript>
     <style>
       .world-canvas, .world-intro, .world-intro-hint, .world-labels, .world-panel, .world-rail { display: none !important; }
@@ -134,12 +203,17 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
   </noscript>
 </main>
 
+<WorldFinder />
+
 <script>
   import type { FloatWorld } from '../scripts/float';
 
   const node = document.getElementById('world-payload');
   const root = document.querySelector<HTMLElement>('[data-world]');
-  const flat = () => document.documentElement.classList.add('world-flat');
+  const flat = () => {
+    document.documentElement.classList.add('world-flat');
+    root?.classList.remove('is-in', 'is-deep');
+  };
   // three.js is ~150 KB gzipped, so Save-Data visitors get the text archive instead.
   const saveData =
     Boolean(navigator.connection?.saveData) || matchMedia('(prefers-reduced-data: reduce)').matches;
