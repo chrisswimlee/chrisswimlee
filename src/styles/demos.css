@@ -1,6 +1,6 @@
 /* Live demos on project pages. The stages stay dark in both themes, like the apps they mimic. */
 .demo {
-  margin-top: clamp(2.4rem, 5vw, 3.6rem);
+  margin-block: clamp(2.4rem, 5vw, 3.6rem) clamp(2rem, 4vw, 3rem);
 }
 .demo-head {
   display: flex;
@@ -12,7 +12,14 @@
 }
 .demo-head h2 {
   margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.7rem, 3.2vw, 2.3rem);
+  font-weight: 500;
+  font-style: italic;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
+
 .demo-note {
   margin: 0;
   color: var(--muted);
@@ -142,7 +149,7 @@
   gap: 0.45rem;
 }
 .lat-label {
-  font: 500 0.74rem var(--mono);
+  font: 500 var(--label) var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #93a6bc;
@@ -182,7 +189,7 @@
   gap: 0.25rem;
 }
 .lat-node-k {
-  font: 500 0.72rem var(--mono);
+  font: 500 var(--label) var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #93a6bc;
@@ -247,8 +254,8 @@
   font: 500 0.95rem var(--sans);
 }
 .lat-be small {
-  font: 0.74rem var(--mono);
-  color: #93a6bc;
+  font: var(--label) var(--mono);
+  color: #a9b9cb;
 }
 .lat-be.is-on {
   opacity: 1;

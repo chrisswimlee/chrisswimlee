@@ -1,10 +1,12 @@
 ---
 import '../styles/global.css';
 import '../styles/refresh.css';
+import '../styles/sky.css';
 import Effects from '../components/Effects.astro';
 import Motion from '../components/Motion.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
+import Sky from '../components/Sky.astro';
 import { education, site } from '../data/site';
 
 const isResume = Astro.url.pathname.startsWith('/resume');
@@ -43,16 +45,16 @@ const ogHeight = Astro.props.imageHeight ?? 630;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#000000" />
     <script is:inline>
       (() => {
+        // Everyone starts in the dark sky, whatever their device is set to.
+        // Light mode is only ever the visitor's own choice, from the button.
         const root = document.documentElement;
         let theme = 'dark';
         try {
-          const stored = localStorage.getItem('csl-theme');
-          if (stored === 'light' || stored === 'dark') theme = stored;
-          else if (matchMedia('(prefers-color-scheme: light)').matches) theme = 'light';
+          if (localStorage.getItem('csl-theme') === 'light') theme = 'light';
         } catch (_) {}
         root.dataset.theme = theme;
         const meta = document.querySelector('meta[name="theme-color"]');
@@ -76,6 +78,7 @@ const ogHeight = Astro.props.imageHeight ?? 630;
     <title>{title}</title>
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex, follow" /> : <link rel="canonical" href={canonical} />}
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="sitemap" href="/sitemap-index.xml" />
@@ -152,6 +155,7 @@ const ogHeight = Astro.props.imageHeight ?? 630;
   </head>
   <body class:list={[{ 'is-world': isScene, 'is-home': isHome }]}>
     <a class="skip" href="#main">Skip to content</a>
+    {!isScene && <Sky />}
     {!isResume && <Effects />}
     {/* The galaxy runs its own motion, so it skips the GSAP bundle. */}
     {!isResume && !isScene && <Motion />}

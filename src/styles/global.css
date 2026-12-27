@@ -24,6 +24,10 @@
   --space: clamp(1.15rem, 4vw, 2.6rem);
   --radius-card: 12px;
   --radius-panel: 12px;
+  /* Every button is a pill, on the galaxy and on the inner pages. */
+  --radius-btn: 999px;
+  /* The smallest text on the site: mono labels, dates, tags. */
+  --label: 0.78rem;
   --max: 1180px;
   --nav-h: 68px;
   --ease-buoy: cubic-bezier(0.22, 1, 0.36, 1);
@@ -41,12 +45,12 @@ html[data-theme='light'] {
   --glass: rgba(244, 242, 236, 0.64);
   --glass-line: rgba(28, 36, 46, 0.1);
   --ink: #1c242e;
-  --muted: #5d6b79;
-  /* Each of these clears 4.5:1 on --bg, so the small mono labels pass AA in light mode. */
+  /* These clear 4.5:1 on --bg and on the tinted table column, so small labels pass AA in light mode. */
+  --muted: #4e5c6a;
   --accent: #3a62a0;
   --accent-dim: color-mix(in srgb, var(--accent) 12%, transparent);
   --cobalt: #41618a;
-  --warm: #806019;
+  --warm: #785a16;
   --line: rgba(28, 36, 46, 0.1);
   --line-strong: rgba(28, 36, 46, 0.16);
   --hero-veil: rgba(236, 234, 228, 0.38);
@@ -81,6 +85,8 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--nav-offset, var(--nav-h)) + 12px);
   scrollbar-gutter: stable;
+  /* Full-bleed backdrops (the booking page sky) reach past the page edge. */
+  overflow-x: clip;
   background: var(--bg);
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
@@ -200,7 +206,9 @@ p {
 .skip {
   position: absolute;
   left: 12px;
-  top: -40px;
+  top: 12px;
+  /* Moved by its own height, so no sliver shows whatever the text size. */
+  transform: translateY(calc(-100% - 16px));
   z-index: 90;
   background: var(--accent);
   color: var(--bg);
@@ -208,7 +216,7 @@ p {
 }
 
 .skip:focus {
-  top: 12px;
+  transform: none;
 }
 
 .wrap {
@@ -228,7 +236,6 @@ p {
 
 .paper {
   position: relative;
-  background: linear-gradient(180deg, var(--paper-veil), var(--bg) 48px, var(--bg));
   padding-bottom: 4rem;
 }
 
@@ -257,7 +264,7 @@ p {
 
 .kicker {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--accent);
@@ -278,9 +285,10 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.72rem 1.15rem;
+  padding: var(--label) 1.15rem;
   min-height: 44px;
   border: 1px solid var(--line-strong);
+  border-radius: var(--radius-btn);
   background: transparent;
   color: var(--ink);
   font: 500 0.78rem/1 var(--mono);
@@ -374,7 +382,8 @@ a.btn-text:hover {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--bg) 34%, transparent);
+  /* Dense enough that a white panel scrolling under it never hides the links. */
+  background: color-mix(in srgb, var(--bg) 91%, transparent);
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(16px);
 }
@@ -392,7 +401,7 @@ a.btn-text:hover {
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink);
-  font: 500 0.72rem/1 var(--mono);
+  font: 500 var(--label)/1 var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   min-height: 44px;
@@ -425,7 +434,7 @@ html[data-theme='light'] .nav-theme .to-dark {
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink);
-  font: 500 0.72rem/1 var(--mono);
+  font: 500 var(--label)/1 var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   min-height: 44px;
@@ -539,7 +548,7 @@ html[data-theme='light'] .nav-theme .to-dark {
   text-align: left;
   pointer-events: none;
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--muted);
@@ -722,13 +731,14 @@ html[data-theme='light'] .nav-theme .to-dark {
 
 .case-steps dt {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--warm);
 }
 
 .case-steps dd {
+  max-width: 62ch;
   margin: 0.25rem 0 0;
   color: var(--muted);
 }
@@ -757,6 +767,10 @@ html[data-theme='light'] .nav-theme .to-dark {
   justify-content: space-between;
   gap: 0.8rem 1.6rem;
   margin-bottom: 0.6rem;
+}
+
+.engage-group > p {
+  max-width: 62ch;
 }
 
 .engage-group-actions {
@@ -843,13 +857,13 @@ html[data-theme='light'] .nav-theme .to-dark {
 
 .when {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-.role h3 {
+.role :is(h2, h3) {
   font-size: 1.05rem;
   font-weight: 500;
 }
@@ -871,6 +885,7 @@ html[data-theme='light'] .nav-theme .to-dark {
 }
 
 .role ul {
+  max-width: 68ch;
   margin: 0.6rem 0 0;
   padding-left: 1.1rem;
   color: var(--muted);
@@ -908,6 +923,7 @@ html[data-theme='light'] .nav-theme .to-dark {
 }
 
 .role-highlights {
+  max-width: 68ch;
   margin: 0.85rem 0 0.2rem;
   padding-left: 1.1rem;
   color: var(--muted);
@@ -927,10 +943,10 @@ html[data-theme='light'] .nav-theme .to-dark {
   position: absolute;
   right: 0.15rem;
   top: 1rem;
-  width: 0.42rem;
-  height: 0.42rem;
-  border-right: 1.5px solid var(--muted);
-  border-bottom: 1.5px solid var(--muted);
+  width: 0.55rem;
+  height: 0.55rem;
+  border: solid var(--ink);
+  border-width: 0 1.75px 1.75px 0;
   transform: rotate(45deg);
   transition: transform var(--t-fast) var(--ease-buoy);
 }
@@ -1019,7 +1035,7 @@ html[data-theme='light'] .nav-theme .to-dark {
 
 .skill-block h3 {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--warm);
@@ -1033,8 +1049,9 @@ html[data-theme='light'] .nav-theme .to-dark {
 }
 
 .tag {
+  border-radius: 6px;
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   padding: 0.22rem 0.45rem;
   border: 1px solid var(--line-strong);
   color: var(--muted);
@@ -1052,7 +1069,7 @@ html[data-theme='light'] .nav-theme .to-dark {
 }
 
 /* Two-up cards share a row height, with their buttons on one line at the bottom. */
-@media (min-width: 981px) {
+@media (min-width: 641px) {
   .work-board {
     align-items: stretch;
   }
@@ -1071,6 +1088,15 @@ html[data-theme='light'] .nav-theme .to-dark {
   .work-rail .card-links {
     margin-top: auto;
     padding-top: 1rem;
+  }
+
+  /* An odd one out takes the whole last row instead of leaving a hole beside it. */
+  .work-rail > .work-piece:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.4rem;
+    align-items: center;
   }
 }
 
@@ -1223,7 +1249,7 @@ html[data-theme='light'] .nav-theme .to-dark {
 .cmd-roles {
   margin: 0;
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1244,7 +1270,7 @@ html[data-theme='light'] .nav-theme .to-dark {
 
 .case-url {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.06em;
   text-transform: lowercase;
   color: var(--cobalt);
@@ -1254,6 +1280,7 @@ html[data-theme='light'] .nav-theme .to-dark {
 .points {
   margin: 0.9rem 0 0;
   padding-left: 1.1rem;
+  max-width: 68ch;
   color: var(--ink);
 }
 
@@ -1263,11 +1290,13 @@ html[data-theme='light'] .nav-theme .to-dark {
 
 .cmd-copy {
   margin-left: auto;
-  padding: 0.28rem 0.5rem;
+  padding: 0.28rem 0.9rem;
   min-height: 44px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-btn);
   background: transparent;
-  font: 500 0.72rem/1 var(--mono);
+  color: var(--ink);
+  font: 500 var(--label)/1 var(--mono);
   text-transform: uppercase;
   cursor: pointer;
   touch-action: manipulation;
@@ -1318,8 +1347,8 @@ html[data-theme='light'] .nav-theme .to-dark {
   font-weight: 300;
   font-style: italic;
   letter-spacing: -0.04em;
-  line-height: 0.85;
-  margin: 0 0 0.8rem;
+  line-height: 0.96;
+  margin: 0 0 1.2rem;
 }
 
 .contact-box p {
@@ -1449,10 +1478,6 @@ html[data-theme='light'] .nav-theme .to-dark {
   padding: 3.6rem 0 5.5rem;
 }
 
-.book-page > :not(.book-sky) {
-  position: relative;
-}
-
 .book-page h1 {
   margin: 0.45rem 0 0.85rem;
   font-family: var(--display);
@@ -1495,7 +1520,7 @@ html[data-theme='light'] .nav-theme .to-dark {
   margin: 0;
   padding: 0.4rem 0.75rem 0.7rem;
   color: var(--muted);
-  font: 500 0.68rem/1 var(--mono);
+  font: 500 var(--label)/1 var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -1528,7 +1553,7 @@ html[data-theme='light'] .nav-theme .to-dark {
 
 .book-aside {
   margin: 0.95rem 0 0;
-  font: 500 0.72rem/1 var(--mono);
+  font: 500 var(--label)/1 var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -1617,6 +1642,7 @@ html[data-theme='light'] .book-stage {
 
 .resume-meta {
   min-width: 0;
+  max-width: 34rem;
   color: var(--muted);
   font-size: 0.95rem;
   overflow-wrap: anywhere;
@@ -1634,7 +1660,7 @@ html[data-theme='light'] .book-stage {
 
 .resume-block h2 {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--accent);
@@ -1643,7 +1669,7 @@ html[data-theme='light'] .book-stage {
 
 .resume-block h3 {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--ink);
@@ -1671,7 +1697,7 @@ html[data-theme='light'] .book-stage {
 .project-langs {
   margin: 0.45rem 0 0;
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--cobalt);
@@ -1686,6 +1712,7 @@ html[data-theme='light'] .book-stage {
 
 .project-shot {
   display: block;
+  border-radius: var(--radius-card);
   margin: 0;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -1701,16 +1728,16 @@ html[data-theme='light'] .book-stage {
   background: var(--surface);
 }
 
+.needs-shot {
+  margin-top: 1.4rem;
+}
+
 .story-shots-single {
   grid-template-columns: 1fr;
 }
 
 .story-tags {
   margin: 0.7rem 0 0.2rem;
-}
-
-.story-page .case-steps dd {
-  max-width: 62ch;
 }
 
 .project-split {
@@ -1725,6 +1752,7 @@ html[data-theme='light'] .book-stage {
 
 .get-cmd {
   position: relative;
+  border-radius: var(--radius-card);
   display: block;
   margin: 1rem 0 0;
   padding: 0.95rem 5.5rem 0.95rem 1rem;
@@ -1765,7 +1793,12 @@ html[data-theme='light'] .book-stage {
 
 .resume-page .role-explore {
   display: block;
-  padding: 0;
+  padding: 1.6rem 0 0;
+}
+
+/* The job title starts level with its dates. */
+.resume-block .role h3 {
+  margin-top: 0;
 }
 
 .resume-page .role:first-child {
@@ -1840,7 +1873,7 @@ html[data-theme='light'] .book-stage {
 @media (max-width: 1100px) and (min-width: 861px) {
   .nav-links {
     gap: 0.2rem 0.7rem;
-    font-size: 0.72rem;
+    font-size: var(--label);
   }
 }
 
@@ -1930,7 +1963,6 @@ html[data-theme='light'] .book-stage {
     width: 140px;
   }
 
-  .work-board,
   .contact-box,
   .product-dossier {
     grid-template-columns: 1fr;
@@ -2084,12 +2116,12 @@ html[data-theme='light'] .book-stage {
   }
 
   .nav-toggle {
-    font-size: 0.72rem;
+    font-size: var(--label);
     padding: 0.35rem 0.62rem;
   }
 
   .nav-theme {
-    font-size: 0.72rem;
+    font-size: var(--label);
     padding: 0.35rem 0.55rem;
   }
 
@@ -2098,7 +2130,7 @@ html[data-theme='light'] .book-stage {
     align-items: center;
     margin: 0.55rem 0 0.15rem;
     padding: 0.45rem 0.7rem;
-    font-size: 0.72rem;
+    font-size: var(--label);
     min-height: 44px;
   }
 
@@ -2133,7 +2165,7 @@ html[data-theme='light'] .book-stage {
   }
 
   .hero-kicker {
-    font-size: 0.72rem;
+    font-size: var(--label);
     letter-spacing: 0.12em;
     text-align: left;
     width: auto;
@@ -2291,12 +2323,12 @@ html[data-theme='light'] .book-stage {
   }
 
   .kicker {
-    font-size: 0.72rem;
+    font-size: var(--label);
     letter-spacing: 0.12em;
   }
 
   .when {
-    font-size: 0.72rem;
+    font-size: var(--label);
     letter-spacing: 0.06em;
   }
 
@@ -2306,7 +2338,7 @@ html[data-theme='light'] .book-stage {
   }
 
   .cmd-roles {
-    font-size: 0.72rem;
+    font-size: var(--label);
     letter-spacing: 0.04em;
   }
 
@@ -2320,7 +2352,7 @@ html[data-theme='light'] .book-stage {
     grid-column: 1;
     grid-row: 1;
     margin-bottom: 0.4rem;
-    font-size: 0.72rem;
+    font-size: var(--label);
   }
 
   .hero-name {
@@ -2440,6 +2472,10 @@ html[data-theme='light'] .book-stage {
     padding-inline: 0;
   }
 
+  .work-board {
+    grid-template-columns: 1fr;
+  }
+
   /* Work: the smaller projects become a swipeable row that peeks the next card. */
   .work-rail {
     display: flex;
@@ -2544,10 +2580,6 @@ html[data-theme='light'] .book-stage {
     transition: none;
   }  .fx-grain {
     display: none;
-  }
-
-  .vanta-fog::before {
-    animation: none;
   }
 }
 
@@ -2779,56 +2811,12 @@ html[data-theme='light'] .spot::after {
   translate: calc(var(--mag-x, 0) * 1px) calc(var(--mag-y, 0) * 1px);
 }
 
-/* Atmospheric fog behind the top of the Connecting Captions page (pure CSS) */
-.vanta-fog {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: min(100vh, 860px);
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, #000 35%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 35%, transparent 100%);
-}
-
-.vanta-fog::before {
-  content: '';
-  position: absolute;
-  inset: -25%;
-  opacity: 0.65;
-  background:
-    radial-gradient(52% 48% at 24% 26%, rgba(27, 53, 112, 0.85), transparent 72%),
-    radial-gradient(46% 42% at 76% 22%, rgba(90, 63, 18, 0.65), transparent 70%),
-    radial-gradient(60% 54% at 52% 48%, rgba(7, 19, 46, 0.9), transparent 76%);
-  filter: blur(48px);
-  transform-origin: 50% 35%;
-  animation: vanta-fog-drift 22s ease-in-out infinite alternate;
-  will-change: transform;
-}
-
-html[data-theme='light'] .vanta-fog::before {
-  opacity: 0.8;
-  background:
-    radial-gradient(52% 48% at 24% 26%, rgba(196, 210, 234, 0.92), transparent 72%),
-    radial-gradient(46% 42% at 76% 22%, rgba(233, 220, 192, 0.85), transparent 70%),
-    radial-gradient(60% 54% at 52% 48%, rgba(246, 244, 238, 0.8), transparent 76%);
-}
-
-@keyframes vanta-fog-drift {
-  0% {
-    transform: translate3d(-3%, -2%, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(3%, 2%, 0) scale(1.06);
-  }
-}
-
 /* Scene pages (the galaxy): the canvas fills the viewport; chrome is hidden. */
 html:has(body.is-world) {
   height: 100%;
   overflow: hidden;
+  /* Nothing scrolls here, so the sky runs to the window's edge. */
+  scrollbar-gutter: auto;
   overscroll-behavior: none;
 }
 
@@ -2836,6 +2824,14 @@ html:has(body.is-world) {
    body is only as tall as the nav here, so a clip would hide the phone menu. */
 body.is-world {
   background: var(--bg);
+}
+
+/* The sky runs up behind the menu instead of stopping at a bar. */
+body.is-world .nav:not(.is-open) {
+  background: transparent;
+  border-bottom-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 body.is-world .footer,

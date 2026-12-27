@@ -38,7 +38,7 @@ const offsite = live ? /^https?:\/\//.test(live.href) : false;
           sizes={
             project.featured
               ? '(max-width: 980px) calc(100vw - 2.4rem), 640px'
-              : '(max-width: 640px) 80vw, (max-width: 980px) calc(100vw - 2.4rem), 540px'
+              : '(max-width: 640px) 80vw, (max-width: 980px) 46vw, 540px'
           }
           format="webp"
           quality={78}
@@ -68,7 +68,8 @@ const offsite = live ? /^https?:\/\//.test(live.href) : false;
     <div class="card-links">
       {projectLinks(project).map((link) => {
         const offsite = /^https?:\/\//.test(link.href);
-        const primary = link === live;
+        // One gold button in the section: the featured project's.
+        const primary = link === live && project.featured;
         return (
           <a
             class:list={['btn', primary && 'btn-solid']}

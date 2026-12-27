@@ -8,6 +8,13 @@
   text-transform: none;
 }
 
+.btn-text,
+a.btn-text {
+  margin-inline-end: 0.6rem;
+  padding-inline: 0;
+  border-radius: 0;
+}
+
 .btn:hover {
   color: var(--bg);
   background: var(--ink);
@@ -47,6 +54,17 @@ a.btn-solid:hover {
 .nav-toggle {
   font-size: 0.86rem;
   font-weight: 500;
+  border-radius: var(--radius-btn);
+}
+
+@media (min-width: 861px) {
+  .nav-resume,
+  .nav-theme {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 0.95rem;
+  }
 }
 
 .nav-links a[href='/hire/'] {
@@ -106,6 +124,33 @@ a.btn-solid:hover {
   display: flex;
   flex-wrap: wrap;
   margin: 0.35rem 0 0;
+}
+
+/* A job's sections: label on the left, answer on the right, so four short answers read as one table. */
+.story-page > .resume-block > .case-steps {
+  margin-top: 1.5rem;
+}
+
+.story-page > .resume-block > .story-tags {
+  margin: 0.9rem 0 0;
+}
+
+@media (min-width: 641px) {
+  .story-page > .resume-block > .case-steps > div {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    align-items: baseline;
+  }
+
+  .story-page > .resume-block > .case-steps dd {
+    margin: 0;
+  }
+}
+
+/* The figures already close with a rule. */
+.story-proof + .resume-block {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .story-more .btn-text {
@@ -259,7 +304,7 @@ a.btn-solid:hover {
 }
 
 /* A still starfield: the first thing painted on the homepage, before the 3D sky draws
-   over it, and the backdrop of the 404 page. */
+   over it. */
 :root {
   --star: rgba(232, 240, 248, 0.75);
   --star-warm: rgba(224, 177, 92, 0.85);
@@ -268,22 +313,20 @@ html[data-theme='light'] {
   --star: rgba(28, 36, 46, 0.28);
   --star-warm: rgba(160, 112, 20, 0.55);
 }
-.world::before,
-.missing-sky,
-.book-sky {
+.world::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
   background-image:
-    radial-gradient(2.2px 2.2px at 12% 22%, var(--star) 50%, transparent 51%),
-    radial-gradient(1.6px 1.6px at 31% 68%, var(--star) 50%, transparent 51%),
-    radial-gradient(2.2px 2.2px at 47% 12%, var(--star-warm) 50%, transparent 51%),
-    radial-gradient(1.6px 1.6px at 58% 44%, var(--star) 50%, transparent 51%),
-    radial-gradient(2.2px 2.2px at 73% 81%, var(--star) 50%, transparent 51%),
-    radial-gradient(1.6px 1.6px at 86% 30%, var(--star-warm) 50%, transparent 51%),
-    radial-gradient(1.6px 1.6px at 94% 62%, var(--star) 50%, transparent 51%),
-    radial-gradient(1.6px 1.6px at 5% 88%, var(--star) 50%, transparent 51%);
+    radial-gradient(1.5px 1.5px at 12% 22%, var(--star) 50%, transparent 51%),
+    radial-gradient(1px 1px at 31% 68%, var(--star) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 47% 12%, var(--star-warm) 50%, transparent 51%),
+    radial-gradient(1px 1px at 58% 44%, var(--star) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 73% 81%, var(--star) 50%, transparent 51%),
+    radial-gradient(1px 1px at 86% 30%, var(--star-warm) 50%, transparent 51%),
+    radial-gradient(1px 1px at 94% 62%, var(--star) 50%, transparent 51%),
+    radial-gradient(1px 1px at 5% 88%, var(--star) 50%, transparent 51%);
   background-size: 420px 380px;
 }
 .world::before {
@@ -303,20 +346,8 @@ html[data-theme='light'] {
   justify-content: center;
   overflow: clip;
 }
-.missing > :not(.missing-sky, .missing-code) {
+.missing > :not(.missing-code) {
   position: relative;
-}
-.missing-sky,
-.book-sky {
-  inset: 0 -50vw;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
-}
-
-.book-sky {
-  inset: -2.5rem -50vw auto;
-  height: 28rem;
-  z-index: 0;
 }
 .missing-code {
   position: absolute;

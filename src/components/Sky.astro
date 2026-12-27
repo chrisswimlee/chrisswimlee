@@ -1,0 +1,19 @@
+---
+/**
+ * The sky behind every page except the homepage, which draws its own in 3D.
+ * Decorative: two still layers of stars and Milky Way that slide a little as
+ * you scroll, and a planet's horizon that closes the page under the footer.
+ */
+---
+
+<div class="sky" data-sky aria-hidden="true">
+  <canvas class="sky-deep" data-sky-deep></canvas>
+  <canvas class="sky-stars" data-sky-stars></canvas>
+</div>
+<div class="sky-ground" data-sky-ground aria-hidden="true"><canvas></canvas></div>
+
+<script>
+  import { mountSky } from '../scripts/sky';
+  const root = document.querySelector<HTMLElement>('[data-sky]');
+  if (root) mountSky(root, document.querySelector<HTMLElement>('[data-sky-ground]'));
+</script>

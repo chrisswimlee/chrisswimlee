@@ -8,7 +8,6 @@ import localHostShot from '../assets/work/local-host.jpg';
 import localHostSiteShot from '../assets/work/local-host-site.jpg';
 import localLatticeShot from '../assets/work/local-lattice.jpg';
 import d22ArchiveShot from '../assets/work/d22soso-archive.jpg';
-import connectingCaptionsTheaterShot from '../assets/work/connectingCaptions-theater.jpg';
 import connectingCaptionsLanguagesShot from '../assets/work/connectingCaptions-languages.jpg';
 import phonecodingShot from '../assets/work/phonecoding.jpg';
 import twoHandShot from '../assets/work/2handholdem.jpg';
@@ -187,7 +186,8 @@ export const projects: Project[] = [
     summary:
       'Live subtitles for your Mac. Translation happens on the machine, and each sentence shows up as soon as it’s ready.',
     // The app itself, not its web page: local-host.ai's card below already shows that page.
-    image: connectingCaptionsTheaterShot,
+    // The Theater capture shows its Korean line in black on near-black, so it stays off the site until it’s retaken.
+    image: connectingCaptionsLanguagesShot,
     featured: true,
     points: [
       'Pick the language you speak and the one to show. A Theater window sits over your slides.',
@@ -201,7 +201,6 @@ export const projects: Project[] = [
     story: {
       stack: ['macOS', 'Apple Speech', 'On-device Translation', 'GPLv3'],
       shots: [
-        { image: connectingCaptionsTheaterShot, alt: 'Theater captions: Hello. and 안녕.' },
         { image: connectingCaptionsLanguagesShot, alt: 'Theater Home: English to Korean, on this Mac.' },
       ],
       brief: {
@@ -484,10 +483,10 @@ export const commercialLicense = {
       detail: 'App, key, seat list, and caption policy. IT signs the pkg.',
     },
   ],
-  buyCopy: `Email the organization and how many Macs (${captionsPricing.work.minimumMacs} minimum). A key goes out the same day. Custom overlay, glossary, or fleet work is Engage, not this license.`,
+  buyCopy: `Email the organization and how many Macs (${captionsPricing.work.minimumMacs} minimum). A key goes out the same day. Custom overlays, glossaries, and fleet setup are contract work, not part of this license.`,
   answers: [
     {
-      question: 'How does this monetize?',
+      question: 'What does it cost?',
       answer: `Personal keys are ${usd(captionsPricing.personal.regular)} once. Work licenses are ${usd(captionsPricing.work.perMac)} per Mac per year (${usd(captionsPricing.work.schoolPerMac)} for schools), SLA ${usd(captionsPricing.work.slaPerOrg)} per organization per year, MDM pkg ${usd(captionsPricing.work.mdmOnce)} once. Transcripts, voiceprints, and training data are not part of the sale.`,
     },
     {

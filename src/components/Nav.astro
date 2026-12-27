@@ -62,14 +62,6 @@ const isCurrent = (href: string) => !href.includes('#') && (href === '/' ? path 
 
   applyTheme(currentTheme(), false);
   themeBtn?.addEventListener('click', () => applyTheme(currentTheme() === 'light' ? 'dark' : 'light'));
-  matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
-    try {
-      if (localStorage.getItem('csl-theme')) return;
-    } catch (_) {
-      return;
-    }
-    applyTheme(e.matches ? 'light' : 'dark', false);
-  });
 
   if (nav && toggle && menu) {
     toggle.addEventListener('click', () => setOpen(!nav.classList.contains('is-open')));

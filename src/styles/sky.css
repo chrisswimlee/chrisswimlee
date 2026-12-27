@@ -1,0 +1,141 @@
+/* The sky behind the inner pages (see scripts/sky.ts). */
+
+body:not(.is-world) {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* On a page shorter than the window, the footer drops to the horizon with the planet. */
+body:not(.is-world) > .footer {
+  position: sticky;
+  top: 100vh;
+}
+
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Taller than the window, so the layers have room to slide. */
+.sky canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 116%;
+}
+
+.sky-ground {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: var(--ground);
+  pointer-events: none;
+}
+
+.sky-ground canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:root {
+  --ground: clamp(13rem, 27vw, 24rem);
+}
+
+.sky,
+.sky-ground {
+  opacity: 0;
+}
+
+.sky.is-painted,
+.sky-ground.is-painted {
+  opacity: 1;
+}
+
+/* The page ends on the horizon: the footer sits in the sky above it. */
+body:not(.is-world) {
+  padding-bottom: calc(var(--ground) * 0.7);
+}
+
+/* A soft dark edge on type, so a star never lands against a letter and reads
+   as a full stop. Solid buttons and light panels carry their own ground. */
+html:not([data-theme='light']) :is(body:not(.is-world) :is(main, .footer), body.is-world .nav, .world-intro, .world-intro-hint) {
+  text-shadow:
+    0 0 3px var(--bg),
+    0 0 9px var(--bg);
+}
+
+html:not([data-theme='light']) body :is(h1, h2, .btn, .cmd-copy, .missing-code) {
+  text-shadow: none;
+}
+
+/* On the chart, the hint line crosses the globe's land tint. */
+html[data-theme='light'] .world-intro-hint {
+  color: color-mix(in srgb, var(--ink) 82%, transparent);
+}
+
+/* The homepage menu floats on the open sky; a little dusk keeps it legible. */
+html:not([data-theme='light']) body.is-world .nav:not(.is-open)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -2.5rem;
+  background: linear-gradient(rgba(2, 3, 8, 0.82), rgba(2, 3, 8, 0.45) 55%, transparent);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sky,
+  .sky-ground {
+    transition: opacity 700ms ease-out;
+  }
+
+  /* Far things move less. Browsers without scroll timelines get a still sky. */
+  @supports (animation-timeline: scroll()) {
+    .sky canvas {
+      animation: sky-slide linear both;
+      animation-timeline: scroll(root);
+    }
+
+    .sky-deep {
+      --slide: -4%;
+    }
+
+    .sky-stars {
+      --slide: -11%;
+    }
+  }
+}
+
+@keyframes sky-slide {
+  to {
+    transform: translate3d(0, var(--slide), 0);
+  }
+}
+
+@media print {
+  .sky,
+  .sky-ground {
+    display: none;
+  }
+
+  body:not(.is-world) {
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  body:not(.is-world) > .footer {
+    position: static;
+  }
+
+  /* Printers turn shadowed type into pictures of type. */
+  html body.is-world .nav,
+  html body:not(.is-world) :is(main, .footer) {
+    text-shadow: none !important;
+  }
+}

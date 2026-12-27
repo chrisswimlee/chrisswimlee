@@ -79,8 +79,9 @@ const jsonLd = project && story
             <p class="story-lede">{role.title}. {role.note}.</p>
             <p class="story-note">{role.scan}</p>
             <div class="hero-actions">
-              <a class="btn btn-solid" href="/experience/">All experience</a>
-              <a class="btn" href={`/#${role.id}`}>Back to the galaxy</a>
+              <a class="btn btn-solid" href={site.book}>Book a call</a>
+              <a class="btn" href="/experience/">All experience</a>
+              <a class="btn btn-text" href={`/#${role.id}`}>Back to the galaxy</a>
             </div>
           </div>
         </div>

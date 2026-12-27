@@ -24,7 +24,7 @@
   padding: 0.42rem 0.8rem 0.42rem 0.65rem;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  font: 500 0.72rem/1 var(--mono);
+  font: 500 var(--label)/1 var(--mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ink);
@@ -88,6 +88,7 @@
   flex: none;
   display: none;
   margin: 0;
+  border-radius: var(--radius-card);
 }
 
 .hire-photo img {
@@ -96,6 +97,7 @@
   height: 100%;
   aspect-ratio: 1;
   object-fit: cover;
+  border-radius: inherit;
 }
 
 .hire-role {
@@ -166,15 +168,20 @@
 }
 
 .hire-stat dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.8rem;
   margin: 0;
-  font: 500 0.72rem/1 var(--mono);
-  letter-spacing: 0.12em;
+  font: 500 var(--label)/1 var(--mono);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
   text-transform: uppercase;
   color: var(--cobalt);
 }
 
 .hire-stat-more {
-  margin-left: 0.7rem;
+  padding-block: 0.5rem;
   color: var(--ink);
 }
 
@@ -244,6 +251,13 @@
 
   .hire-stat:nth-child(n + 3) {
     border-top: 1px solid var(--line);
+  }
+}
+
+/* Phones: the resume takes the row, then email and call, then the two profile links. */
+@media (max-width: 640px) {
+  .hire-hero .hire-actions .btn:not(:first-child, .btn-text) {
+    grid-column: auto;
   }
 }
 

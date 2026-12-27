@@ -16,6 +16,8 @@
  * On a phone grid, a swipe opens the first (or last) world.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { GALAXY, SURFACE_MAP, galaxyFrame, planetShader, seeded, starField } from './sky-shaders';
 import { mountWorldFinder } from './world-finder';
 
 export type FloatAspect = {
@@ -24,7 +26,7 @@ export type FloatAspect = {
   line: string;
   points: string[];
   links: { label: string; href: string }[];
-  art?: { src: string; alt: string; mark?: boolean };
+  art?: { src: string; alt: string; mark?: boolean; tile?: boolean };
 };
 
 export type FloatWorld = {
@@ -48,9 +50,12 @@ const esc = (s: string) =>
 // Callers may ask for something rougher, never glossier or more metallic.
 const MATTE = 0.74;
 const SHEEN = 0.04;
+/** Hex colours are written for the screen; the lights work in linear light.
+ *  Skipping this step renders every object paler than its hex. */
+const linear = (hex: string) => new THREE.Color(hex).convertSRGBToLinear();
 function mat(color: string, roughness = MATTE, metalness = SHEEN) {
   return new THREE.MeshStandardMaterial({
-    color,
+    color: linear(color),
     roughness: Math.max(roughness, MATTE),
     metalness: Math.min(metalness, SHEEN),
   });
@@ -89,18 +94,54 @@ function groundShadow(group: THREE.Object3D) {
 
 function glow(color: string, emit = 0.55) {
   const material = new THREE.MeshStandardMaterial({
-    color,
+    color: linear(color),
     roughness: MATTE,
     metalness: SHEEN,
-    emissive: color,
+    emissive: linear(color),
     emissiveIntensity: emit,
   });
   material.userData.baseEmit = emit;
   return material;
 }
 
-function box(w: number, h: number, d: number, color: string, roughness = 0.55): THREE.Mesh {
-  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, roughness));
+/** Every block has softened edges, so the sun draws a thin highlight along them. */
+function box(w: number, h: number, d: number, color: string, roughness = 0.55, radius = 0.025): THREE.Mesh {
+  const r = Math.min(radius, w * 0.49, h * 0.49, d * 0.49);
+  return new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat(color, roughness));
+}
+
+function roundRect(w: number, h: number, r: number) {
+  const x = w / 2;
+  const y = h / 2;
+  // Four corners only: each arc joins itself to the last with a straight edge.
+  // Drawing those edges too doubles the points where they meet, and the bevel
+  // then skips them, leaving the sides standing proud of the corners.
+  const shape = new THREE.Shape();
+  shape.absarc(x - r, -y + r, r, -Math.PI / 2, 0, false);
+  shape.absarc(x - r, y - r, r, 0, Math.PI / 2, false);
+  shape.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI, false);
+  shape.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5, false);
+  return shape;
+}
+
+/** A flat outline given thickness and a small bevel, centred on its depth. */
+function extrude(shape: THREE.Shape, depth: number, bevel: number) {
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.001, depth - bevel * 2),
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelOffset: -bevel,
+    bevelSegments: 2,
+    curveSegments: 8,
+  });
+  geometry.translate(0, 0, -Math.max(0.001, depth - bevel * 2) / 2);
+  return geometry;
+}
+
+/** The body of a device: a plate whose corners are rounder than it is thick. */
+function slab(w: number, h: number, d: number, radius: number, color: string) {
+  return new THREE.Mesh(extrude(roundRect(w, h, radius), d, Math.min(0.014, d * 0.3)), mat(color));
 }
 
 function put(parent: THREE.Object3D, mesh: THREE.Object3D, x: number, y: number, z: number) {
@@ -110,71 +151,6 @@ function put(parent: THREE.Object3D, mesh: THREE.Object3D, x: number, y: number,
 }
 
 const texCache = new Map<string, THREE.Texture>();
-const loader = new THREE.TextureLoader();
-
-// Photos arrive after the scene is up. Until then a photo plane shows a dark
-// screen, then brightens into the picture instead of popping in.
-const texWaiters = new Map<THREE.Texture, (() => void)[]>();
-const PHOTO_WAIT = 0x1c2029;
-const PHOTO_FADE_MS = 650;
-
-function photoTexture(src: string) {
-  const hit = texCache.get(src);
-  if (hit) return hit;
-  const tex = loader.load(src, (loaded) => {
-    loaded.userData.ready = true;
-    for (const show of texWaiters.get(loaded) ?? []) show();
-    texWaiters.delete(loaded);
-  });
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.encoding = THREE.sRGBEncoding;
-  tex.anisotropy = 8;
-  texCache.set(src, tex);
-  return tex;
-}
-
-function fadeInPhoto(mat: THREE.MeshBasicMaterial, tex: THREE.Texture) {
-  if (tex.userData.ready) {
-    mat.map = tex;
-    return;
-  }
-  // No map yet: an unloaded texture samples black whatever the colour.
-  mat.color.setHex(PHOTO_WAIT);
-  const show = () => {
-    mat.map = tex;
-    mat.needsUpdate = true;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      mat.color.setHex(0xffffff);
-      return;
-    }
-    const from = new THREE.Color(PHOTO_WAIT);
-    const to = new THREE.Color(0xffffff);
-    const start = performance.now();
-    const step = (now: number) => {
-      const u = Math.min(1, (now - start) / PHOTO_FADE_MS);
-      mat.color.copy(from).lerp(to, 1 - (1 - u) ** 3);
-      if (u < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  };
-  const waiting = texWaiters.get(tex);
-  if (waiting) waiting.push(show);
-  else texWaiters.set(tex, [show]);
-}
-
-function photo(src: string, w: number, h: number) {
-  const mat = new THREE.MeshBasicMaterial({ toneMapped: false });
-  fadeInPhoto(mat, photoTexture(src));
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-  mesh.name = 'face';
-  return mesh;
-}
-
-function artOf(world: FloatWorld, i = 0) {
-  return world.aspects[i]?.art ?? world.aspects[0]?.art;
-}
-
 function canvasTex(key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
   const hit = texCache.get(key);
   if (hit) return hit;
@@ -191,153 +167,206 @@ function canvasTex(key: string, w: number, h: number, draw: (ctx: CanvasRenderin
   return tex;
 }
 
-function uiPlane(tex: THREE.Texture | null, w: number, h: number) {
-  if (!tex) return box(w, h, 0.01, '#111');
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+function uiPlane(tex: THREE.Texture | null, w: number, h: number, radius = 0) {
+  if (!tex) return box(w, h, 0.01, '#111111');
+  let geometry: THREE.BufferGeometry = new THREE.PlaneGeometry(w, h);
+  if (radius > 0) {
+    // Round the corners, and stretch the picture across the whole shape.
+    geometry = new THREE.ShapeGeometry(roundRect(w, h, radius), 8);
+    const at = geometry.attributes.position;
+    const uv = geometry.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i) / w + 0.5, at.getY(i) / h + 0.5);
+  }
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
 }
 
+/** One job per monitor. Big type and few rows: the screens are small even when the desk is open. */
 function workDeskScreen(id: string) {
   return canvasTex(`desk:${id}`, 640, 400, (ctx, w, h) => {
+    const sans = 'ui-sans-serif, system-ui, sans-serif';
+    const pill = (x: number, y: number, pw: number, ph: number, r: number) => {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, pw, ph, r);
+      else ctx.rect(x, y, pw, ph);
+      ctx.fill();
+    };
+    const bar = (title: string, note: string, tone: string) => {
+      ctx.fillStyle = '#16213a';
+      ctx.fillRect(0, 0, w, 64);
+      ctx.fillStyle = '#dbe7fa';
+      ctx.font = `600 30px ${sans}`;
+      ctx.fillText(title, 22, 42);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = tone;
+      ctx.fillText(note, w - 22, 42);
+      ctx.textAlign = 'left';
+    };
     ctx.fillStyle = '#0b1220';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#121b2e';
-    ctx.fillRect(0, 0, w, 36);
-    ctx.fillStyle = '#8fb0d8';
-    ctx.font = '600 16px ui-sans-serif, system-ui, sans-serif';
     if (id === 'goldman') {
-      ctx.fillText('GS  ·  Beneficiary  ·  10,248 accounts', 16, 24);
-      ctx.fillStyle = '#1a2740';
-      ctx.fillRect(16, 52, w - 32, h - 68);
-      ['Account', 'Owner', 'Status', 'Path'].forEach((col, i) => {
-        ctx.fillStyle = '#6d8aaf';
-        ctx.fillText(col, 32 + i * 150, 76);
-      });
-      for (let r = 0; r < 8; r++) {
-        ctx.fillStyle = r % 2 ? '#152033' : '#18263c';
-        ctx.fillRect(16, 88 + r * 34, w - 32, 34);
-        ctx.fillStyle = '#d5e4f6';
-        ctx.fillText(`10${240 + r}`, 32, 110 + r * 34);
-        ctx.fillStyle = r < 6 ? '#7dcea0' : '#e0b15c';
-        ctx.fillText(r < 6 ? 'signed' : 'review', 332, 110 + r * 34);
+      bar('Beneficiaries', '10,000+', '#e0b15c');
+      for (let r = 0; r < 5; r++) {
+        const y = 78 + r * 63;
+        const signed = r !== 3;
+        ctx.fillStyle = r % 2 ? '#121c30' : '#182440';
+        pill(14, y, w - 28, 56, 8);
+        ctx.fillStyle = '#8fb0d8';
+        ctx.beginPath();
+        ctx.arc(48, y + 28, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4d6590';
+        pill(80, y + 21, [210, 170, 232, 190, 150][r], 14, 7);
+        ctx.fillStyle = signed ? '#7dcea0' : '#e0b15c';
+        ctx.font = `600 27px ${sans}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(signed ? 'signed' : 'review', w - 36, y + 38);
+        ctx.textAlign = 'left';
       }
     } else if (id === 'onedave') {
-      ctx.fillText('Curtis  ·  Inventory pipeline', 16, 24);
-      for (let i = 0; i < 6; i++) {
-        const x = 16 + (i % 3) * 200;
-        const y = 56 + Math.floor(i / 3) * 160;
-        ctx.fillStyle = '#162418';
-        ctx.fillRect(x, y, 188, 144);
-        ctx.strokeStyle = '#3e9a62';
-        ctx.strokeRect(x, y, 188, 144);
-        ctx.fillStyle = '#cfe8d4';
-        ctx.fillText(`VALVE  ${120 + i}`, x + 14, y + 32);
-        ctx.fillStyle = i % 2 ? '#7dcea0' : '#e0b15c';
-        ctx.fillText(i % 2 ? 'in spec' : 'queued', x + 14, y + 60);
-        ctx.fillStyle = '#6a8f74';
-        ctx.fillRect(x + 14, y + 88, 160, 8);
-        ctx.fillStyle = '#7dcea0';
-        ctx.fillRect(x + 14, y + 88, 40 + i * 18, 8);
+      bar('Inventory', 'pipeline', '#7dcea0');
+      for (let i = 0; i < 4; i++) {
+        const x = 16 + (i % 2) * 308;
+        const y = 80 + Math.floor(i / 2) * 156;
+        const done = i % 3 === 0;
+        ctx.fillStyle = '#14271c';
+        pill(x, y, 300, 146, 12);
+        ctx.fillStyle = '#d8f0de';
+        ctx.font = `600 32px ${sans}`;
+        ctx.fillText(`Valve ${120 + i}`, x + 22, y + 48);
+        ctx.fillStyle = done ? '#7dcea0' : '#e0b15c';
+        ctx.font = `500 26px ${sans}`;
+        ctx.fillText(done ? 'in spec' : 'queued', x + 22, y + 86);
+        ctx.fillStyle = '#2f5a40';
+        pill(x + 22, y + 108, 256, 16, 8);
+        ctx.fillStyle = done ? '#7dcea0' : '#e0b15c';
+        pill(x + 22, y + 108, done ? 256 : 90 + i * 30, 16, 8);
       }
     } else {
-      ctx.fillText('STEALTH  ·  Kraken futures  ·  <100ms', 16, 24);
-      ctx.strokeStyle = '#24344f';
-      for (let x = 40; x < w; x += 40) {
-        ctx.beginPath();
-        ctx.moveTo(x, 48);
-        ctx.lineTo(x, h - 16);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = '#e0b15c';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      let y = 220;
-      ctx.moveTo(24, y);
-      for (let x = 24; x < w - 16; x += 18) {
-        y += Math.sin(x * 0.04) * 18 + (x % 54 === 0 ? -22 : 10);
-        ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.strokeStyle = '#6b9fff';
-      ctx.beginPath();
-      y = 260;
-      ctx.moveTo(24, y);
-      for (let x = 24; x < w - 16; x += 18) {
-        y += Math.cos(x * 0.03) * 12;
-        ctx.lineTo(x, y);
-      }
-      ctx.stroke();
+      // The chart itself is the moving strip laid over the middle.
+      bar('Kraken futures', '<100ms', '#e0b15c');
       ctx.fillStyle = '#7dcea0';
-      ctx.fillText('BOOK  live', 16, h - 18);
+      ctx.beginPath();
+      ctx.arc(34, h - 24, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `600 26px ${sans}`;
+      ctx.fillText('Book live', 54, h - 15);
     }
   });
 }
 
+/** Connecting Captions on the laptop: the same lines as the demo on its page. */
+const CAPTIONS: [string, string][] = [
+  ['Good morning, everyone.', '여러분, 좋은 아침입니다.'],
+  ['Today we’ll look at three ideas.', '오늘은 세 가지 아이디어를 살펴보겠습니다.'],
+  ['Let’s start with the first one.', '첫 번째부터 시작하겠습니다.'],
+];
+function captionsTex(i: number) {
+  return canvasTex(`captions:${i}`, 800, 480, (ctx, w, h) => {
+    const [en, ko] = CAPTIONS[i];
+    const sans = "ui-sans-serif, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#16254a');
+    sky.addColorStop(1, '#0a1022');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#7dcea0';
+    ctx.beginPath();
+    ctx.arc(52, 58, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#b9c9ea';
+    ctx.font = `500 30px ${sans}`;
+    ctx.fillText('English → Korean', 78, 69);
+    // Shrink to fit rather than wrap: one line each, as large as it goes.
+    const line = (text: string, size: number, y: number, color: string, weight: number) => {
+      ctx.font = `${weight} ${size}px ${sans}`;
+      const fit = Math.min(1, (w - 88) / ctx.measureText(text).width);
+      ctx.font = `${weight} ${Math.floor(size * fit)}px ${sans}`;
+      ctx.fillStyle = color;
+      ctx.fillText(text, 44, y);
+    };
+    line(en, 58, 268, '#ffffff', 500);
+    line(ko, 68, 364, '#9fc0ff', 600);
+    ctx.fillStyle = '#6b9fff';
+    ctx.fillRect(44, 408, 96, 6);
+  });
+}
+
+/** Height of the mic button on the phone's screen canvas (420 × 920). */
+const MIC_Y = 610;
 function phoneUiTex() {
   // Big type only: at galaxy size, anything under ~40px on this canvas is unreadable.
-  return canvasTex('phone-ui', 420, 860, (ctx, w, h) => {
-    ctx.fillStyle = '#0c0c0e';
+  return canvasTex('phone-ui', 420, 920, (ctx, w, h) => {
+    ctx.fillStyle = '#10131c';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#1a1a1e';
+    ctx.fillStyle = '#000000';
     ctx.beginPath();
-    ctx.roundRect?.(140, 18, 140, 30, 15);
-    if (!ctx.roundRect) ctx.fillRect(140, 18, 140, 30);
-    else ctx.fill();
-    ctx.fillStyle = '#8a8a92';
-    ctx.font = '600 20px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('9:41', 28, 42);
+    if (ctx.roundRect) ctx.roundRect(145, 22, 130, 38, 19);
+    else ctx.rect(145, 22, 130, 38);
+    ctx.fill();
+    ctx.fillStyle = '#d5d8e0';
+    ctx.font = '600 25px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('9:41', 48, 50);
     ctx.fillStyle = '#9fb8ff';
-    ctx.font = '600 22px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('PHONECODING', 32, 132);
+    ctx.font = '600 25px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('PHONECODING', 36, 142);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '600 64px ui-serif, Georgia, serif';
-    ctx.fillText('Studio', 32, 206);
-    ctx.fillStyle = '#c9c6be';
-    ctx.font = '400 30px ui-sans-serif, system-ui, sans-serif';
-    ['Speak a change.', 'It writes the', 'SwiftUI.'].forEach((line, i) => ctx.fillText(line, 32, 290 + i * 42));
+    ctx.font = '600 82px ui-serif, Georgia, serif';
+    ctx.fillText('Studio', 32, 226);
+    ctx.fillStyle = '#c9ccd6';
+    ctx.font = '400 38px ui-sans-serif, system-ui, sans-serif';
+    ['Speak a change.', 'It writes the', 'SwiftUI.'].forEach((line, i) => ctx.fillText(line, 36, 300 + i * 50));
     // Mic button
     ctx.fillStyle = '#6b9fff';
     ctx.beginPath();
-    ctx.arc(w / 2, 560, 74, 0, Math.PI * 2);
+    ctx.arc(w / 2, MIC_Y, 82, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#0c0c0e';
+    ctx.fillStyle = '#0b1020';
+    ctx.strokeStyle = '#0b1020';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.roundRect?.(w / 2 - 18, 518, 36, 62, 18);
-    if (!ctx.roundRect) ctx.fillRect(w / 2 - 18, 518, 36, 62);
-    else ctx.fill();
-    ctx.fillRect(w / 2 - 3, 580, 6, 18);
-    ctx.fillRect(w / 2 - 22, 596, 44, 6);
+    if (ctx.roundRect) ctx.roundRect(w / 2 - 17, MIC_Y - 48, 34, 58, 17);
+    else ctx.rect(w / 2 - 17, MIC_Y - 48, 34, 58);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(w / 2, MIC_Y - 8, 31, 0, Math.PI);
+    ctx.moveTo(w / 2, MIC_Y + 24);
+    ctx.lineTo(w / 2, MIC_Y + 42);
+    ctx.moveTo(w / 2 - 18, MIC_Y + 43);
+    ctx.lineTo(w / 2 + 18, MIC_Y + 43);
+    ctx.stroke();
     ctx.fillStyle = '#f4f0e8';
-    ctx.font = '600 30px ui-sans-serif, system-ui, sans-serif';
+    ctx.font = '600 36px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Tap to talk', w / 2, 700);
-    ctx.fillRect(w / 2 - 50, h - 30, 100, 7);
+    ctx.fillText('Tap to talk', w / 2, 782);
+    ctx.fillRect(w / 2 - 62, h - 26, 124, 8);
   });
 }
 
-function keyboardTex(key: string, rows: number, cols: number, pad: boolean) {
-  return canvasTex(`keys:${key}`, 640, pad ? 400 : 200, (ctx, w, h) => {
-    ctx.fillStyle = '#1b1c22';
+function keyboardTex(key: string, rows: number, cols: number) {
+  return canvasTex(`keys:${key}`, 640, 210, (ctx, w, h) => {
+    ctx.fillStyle = '#171a22';
     ctx.fillRect(0, 0, w, h);
-    const top = 18;
-    const keysH = pad ? h * 0.52 : h - 36;
-    const kw = (w - 40) / cols;
-    const kh = keysH / rows;
-    ctx.fillStyle = '#2c2e37';
+    const kw = (w - 24) / cols;
+    const kh = (h - 24) / rows;
+    ctx.fillStyle = '#3a4052';
+    const cap = (c: number, r: number, span: number) => {
+      ctx.beginPath();
+      const at = [12 + c * kw + 3, 12 + r * kh + 3, kw * span - 6, kh - 6] as const;
+      if (ctx.roundRect) ctx.roundRect(...at, 5);
+      else ctx.rect(...at);
+      ctx.fill();
+    };
+    const wide = 5;
+    const from = Math.floor((cols - wide) / 2);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        ctx.beginPath();
-        ctx.roundRect?.(20 + c * kw + 2, top + r * kh + 2, kw - 4, kh - 4, 4);
-        if (!ctx.roundRect) ctx.fillRect(20 + c * kw + 2, top + r * kh + 2, kw - 4, kh - 4);
-        else ctx.fill();
+        // The space bar takes the middle of the last row.
+        if (r === rows - 1 && c >= from && c < from + wide) continue;
+        cap(c, r, 1);
       }
     }
-    // Space bar
-    ctx.fillStyle = '#34363f';
-    ctx.fillRect(20 + kw * (cols * 0.3), top + keysH - kh + 2, kw * cols * 0.4, kh - 4);
-    if (pad) {
-      ctx.fillStyle = '#25262d';
-      ctx.fillRect(w * 0.32, top + keysH + 22, w * 0.36, h - keysH - 58);
-    }
+    cap(from, rows - 1, wide);
   });
 }
 
@@ -365,11 +394,11 @@ function localhostScreenTex() {
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e8f3ea';
-    ctx.font = '600 30px ui-sans-serif, system-ui, sans-serif';
+    ctx.font = '600 38px ui-sans-serif, system-ui, sans-serif';
     ctx.fillText('local-host.ai', w / 2, 330);
-    ctx.fillStyle = '#8fb59a';
-    ctx.font = '500 18px ui-monospace, monospace';
-    ctx.fillText('runs on this Mac  ·  nothing leaves', w / 2, 364);
+    ctx.fillStyle = '#9fc7ab';
+    ctx.font = '500 23px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('Runs on this Mac. Nothing leaves.', w / 2, 368);
   });
 }
 
@@ -383,58 +412,100 @@ function diplomaTex(school: string, honor: string, field: string, year: string, 
     ctx.lineWidth = 2;
     ctx.strokeRect(28, 28, w - 56, h - 56);
     ctx.fillStyle = ink;
-    ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif';
+    ctx.font = '600 17px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('THE TRUSTEES OF', w / 2, 78);
-    ctx.font = '600 26px ui-serif, Georgia, serif';
-    ctx.fillText(school, w / 2, 128);
-    ctx.font = 'italic 16px ui-serif, Georgia, serif';
-    ctx.fillText('have conferred upon', w / 2, 188);
-    ctx.font = '600 22px ui-serif, Georgia, serif';
-    ctx.fillText('Chris SuYoung Lee', w / 2, 232);
-    ctx.font = 'italic 15px ui-serif, Georgia, serif';
-    ctx.fillText('the degree of', w / 2, 278);
-    ctx.font = '600 18px ui-serif, Georgia, serif';
-    ctx.fillText(honor, w / 2, 318);
-    ctx.font = 'italic 16px ui-serif, Georgia, serif';
-    ctx.fillText(field, w / 2, 350);
-    ctx.font = '600 16px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText(year, w / 2, 410);
+    ctx.fillText('THE TRUSTEES OF', w / 2, 84);
+    ctx.font = '700 38px ui-serif, Georgia, serif';
+    ctx.fillText(school, w / 2, 134);
+    ctx.font = 'italic 20px ui-serif, Georgia, serif';
+    ctx.fillText('have conferred upon', w / 2, 182);
+    ctx.font = '600 30px ui-serif, Georgia, serif';
+    ctx.fillText('Chris SuYoung Lee', w / 2, 226);
+    ctx.font = 'italic 20px ui-serif, Georgia, serif';
+    ctx.fillText('the degree of', w / 2, 270);
+    ctx.font = '600 27px ui-serif, Georgia, serif';
+    ctx.fillText(honor, w / 2, 310);
+    ctx.font = 'italic 20px ui-serif, Georgia, serif';
+    ctx.fillText(field, w / 2, 342);
+    ctx.font = '600 20px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(year, w / 2, 384);
+    // Gold seal on two ribbon tails in the school's colour.
+    ctx.fillStyle = ink;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + side * 2, 450);
+      ctx.lineTo(w / 2 + side * 30, 450);
+      ctx.lineTo(w / 2 + side * 38, 520);
+      ctx.lineTo(w / 2 + side * 23, 508);
+      ctx.lineTo(w / 2 + side * 10, 522);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#d9a441';
     ctx.beginPath();
-    ctx.arc(w / 2, 478, 28, 0, Math.PI * 2);
-    ctx.fillStyle = '#e0b15c';
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const r = i % 2 ? 37 : 41;
+      ctx.lineTo(w / 2 + Math.cos(a) * r, 446 + Math.sin(a) * r);
+    }
     ctx.fill();
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fbe6b4';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(w / 2, 446, 27, 0, Math.PI * 2);
     ctx.stroke();
     ctx.textAlign = 'left';
   });
 }
 
 function chalkTex() {
-  return canvasTex('hait-board', 640, 400, (ctx, w, h) => {
-    ctx.fillStyle = '#1d3a2c';
+  return canvasTex('hait-board', 800, 478, (ctx, w, h) => {
+    ctx.fillStyle = '#1f4433';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-    for (let y = 48; y < h; y += 36) {
-      ctx.beginPath();
-      ctx.moveTo(16, y);
-      ctx.lineTo(w - 16, y);
-      ctx.stroke();
+    // Old chalk, wiped but not washed.
+    for (const [x, y, r] of [[180, 330, 210], [560, 120, 240], [640, 400, 160]]) {
+      const dust = ctx.createRadialGradient(x, y, 0, x, y, r);
+      dust.addColorStop(0, 'rgba(255,255,255,0.05)');
+      dust.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = dust;
+      ctx.fillRect(0, 0, w, h);
     }
-    ctx.fillStyle = '#f4f0e0';
-    ctx.font = '600 18px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('HAIT  ·  Chiang Rai', 28, 40);
-    ctx.font = 'italic 42px ui-serif, Georgia, serif';
-    ctx.fillText('Introduction to AI', 28, 120);
-    ctx.font = '400 18px ui-sans-serif, system-ui, sans-serif';
     ctx.fillStyle = '#d8c48a';
-    ['1.  What a model is', '2.  Data that stays local', '3.  Agents in the lab', 'First cohort  ·  2026'].forEach((line, i) => {
-      ctx.fillText(line, 36, 190 + i * 42);
+    ctx.font = '600 28px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('HAIT · Chiang Rai', 40, 62);
+    ctx.fillStyle = '#f7f3e6';
+    ctx.font = 'italic 66px ui-serif, Georgia, serif';
+    ctx.fillText('Introduction to AI', 38, 142);
+    ctx.font = '400 32px ui-sans-serif, system-ui, sans-serif';
+    ['1. What a model is', '2. Data that stays local', '3. Agents in the lab'].forEach((line, i) => {
+      ctx.fillText(line, 42, 222 + i * 50);
+    });
+    // A small network, sketched beside the list.
+    const layers = [[250, 318], [216, 284, 352], [284]].map((ys, i) => ys.map((y) => [540 + i * 90, y] as const));
+    ctx.strokeStyle = 'rgba(247,243,230,0.6)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 2; i++) {
+      for (const [x1, y1] of layers[i]) {
+        for (const [x2, y2] of layers[i + 1]) {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+      }
+    }
+    layers.forEach((nodes, i) => {
+      for (const [x, y] of nodes) {
+        ctx.beginPath();
+        ctx.arc(x, y, 15, 0, Math.PI * 2);
+        ctx.fillStyle = ['#8fd0b0', '#f7f3e6', '#e9c46a'][i];
+        ctx.fill();
+      }
     });
   });
 }
 
+/** Loose things drift on their own. Anything attached to something else must not. */
 function bob(group: THREE.Group, ...nodes: THREE.Object3D[]) {
   for (const node of nodes) {
     node.userData.baseY = node.position.y;
@@ -458,8 +529,6 @@ function animate(group: THREE.Object3D, fn: Animate) {
   const prev = group.userData.animate as Animate | undefined;
   group.userData.animate = prev ? ((t, dt, active) => (prev(t, dt, active), fn(t, dt, active))) as Animate : fn;
 }
-
-const linear = (hex: string) => new THREE.Color(hex).convertSRGBToLinear();
 
 /** The trading chart as its own strip. Each line repeats exactly once across
  *  the width, so scrolling it wraps with no seam. */
@@ -502,15 +571,15 @@ function tickerTex() {
 function monitor(world: FloatWorld, index: number, w: number, h: number) {
   const s = world.scale;
   const screen = new THREE.Group();
-  put(screen, box(w + 0.08 * s, h + 0.08 * s, 0.07 * s, '#141820', 0.4), 0, 0, -0.02);
+  put(screen, slab(w + 0.07 * s, h + 0.07 * s, 0.07 * s, 0.045 * s, '#66718a'), 0, 0, -0.02);
   const id = world.aspects[index]?.id ?? 'stealth';
-  put(screen, uiPlane(workDeskScreen(id), w, h), 0, 0, 0.02);
+  put(screen, uiPlane(workDeskScreen(id), w, h, 0.02 * s), 0, 0, 0.02);
   if (id === 'stealth') {
     // The price lines run across the screen, faster while you look at the desk.
     const tex = tickerTex();
     if (tex) {
-      // Between the title bar (48px) and the status line (34px) of the 400px screen.
-      put(screen, uiPlane(tex, w, (318 / 400) * h), 0, -0.0175 * h, 0.024);
+      // Between the title bar (64px) and the status line (48px) of the 400px screen.
+      put(screen, uiPlane(tex, w, (288 / 400) * h), 0, -0.02 * h, 0.024);
       let speed = 0.012;
       animate(screen, (_t, dt, active) => {
         speed += ((active ? 0.11 : 0.012) - speed) * Math.min(1, dt * 4);
@@ -518,8 +587,6 @@ function monitor(world: FloatWorld, index: number, w: number, h: number) {
       });
     }
   }
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.5, 0.03 * s, 0.02 * s), glow(world.accent, 0.7));
-  put(screen, strip, 0, -h * 0.5 - 0.04 * s, 0.02);
   return screen;
 }
 
@@ -527,15 +594,21 @@ function monitor(world: FloatWorld, index: number, w: number, h: number) {
 function buildWork(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale;
-  put(group, box(2.55 * s, 0.09 * s, 1.05 * s, '#1a2230', 0.5), 0, -0.62 * s, 0.12);
-  const keys = uiPlane(keyboardTex('desk', 5, 14, false), 1.05 * s, 0.32 * s);
+  const metal = '#66718a';
+  put(group, box(2.55 * s, 0.09 * s, 1.05 * s, '#3f4f78', 0.5, 0.04), 0, -0.62 * s, 0.12);
+  put(group, box(1.1 * s, 0.035 * s, 0.38 * s, metal, 0.45, 0.015), 0, -0.56 * s, 0.38);
+  const keys = uiPlane(keyboardTex('desk', 5, 14), 1.05 * s, 0.33 * s, 0.015 * s);
   keys.rotation.x = -Math.PI / 2;
-  put(group, box(1.1 * s, 0.03 * s, 0.36 * s, '#2a3140', 0.45), 0, -0.56 * s, 0.38);
-  put(group, keys, 0, -0.543 * s, 0.38);
-  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.07 * s, 16, 10), mat('#2a3140', 0.4));
-  mouse.scale.set(0.8, 0.35, 1.2);
+  put(group, keys, 0, -0.541 * s, 0.38);
+  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.07 * s, 18, 12), mat('#a4aec4', 0.4));
+  mouse.scale.set(0.8, 0.45, 1.2);
   put(group, mouse, 0.72 * s, -0.56 * s, 0.4);
-  const stands: THREE.Object3D[] = [];
+  // The one warm thing on a blue desk.
+  const mug = new THREE.Group();
+  put(mug, new THREE.Mesh(new THREE.CylinderGeometry(0.065 * s, 0.058 * s, 0.14 * s, 20), mat('#c98722')), 0, 0, 0);
+  put(mug, new THREE.Mesh(new THREE.CylinderGeometry(0.054 * s, 0.054 * s, 0.004 * s, 20), mat('#3a2012')), 0, 0.07 * s, 0);
+  put(mug, new THREE.Mesh(new THREE.TorusGeometry(0.04 * s, 0.012 * s, 8, 18), mat('#c98722')), -0.072 * s, 0, 0);
+  put(group, mug, -0.86 * s, -0.505 * s, 0.4);
   ;[
     [-0.82 * s, 0.22, 0],
     [0, 0, 1],
@@ -544,70 +617,112 @@ function buildWork(world: FloatWorld) {
     const nest = new THREE.Group();
     nest.rotation.y = yaw;
     // Slim pole on a flat foot, like a real monitor arm.
-    put(nest, new THREE.Mesh(new THREE.CylinderGeometry(0.022 * s, 0.022 * s, 0.4 * s, 10), mat('#3a4558', 0.35, 0.5)), 0, -0.3 * s, -0.04);
-    put(nest, box(0.26 * s, 0.02 * s, 0.16 * s, '#3a4558', 0.35), 0, -0.5 * s, -0.04);
-    const screen = monitor(world, idx, 0.72 * s, 0.46 * s);
+    put(nest, new THREE.Mesh(new THREE.CylinderGeometry(0.024 * s, 0.024 * s, 0.4 * s, 12), mat(metal)), 0, -0.3 * s, -0.04);
+    put(nest, box(0.28 * s, 0.025 * s, 0.18 * s, metal, 0.35, 0.01), 0, -0.485 * s, -0.04);
+    const screen = monitor(world, idx, 0.74 * s, 0.4625 * s);
     put(nest, screen, 0, 0.12 * s, 0);
     const tick = screen.userData.animate as Animate | undefined;
     if (tick) animate(group, tick);
     put(group, nest, x, -0.08 * s, -0.12);
-    stands.push(nest);
   });
-  bob(group, ...stands);
   return finish(group, 0.04);
 }
 
-/** Software: an open laptop showing the Connecting Captions site. */
+/** How far the laptop's lid leans back from upright. */
+const LID_OPEN = -0.3;
+
+/** Software: an open laptop running Connecting Captions. */
 function buildProjects(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale;
-  const base = box(1.55 * s, 0.07 * s, 1.05 * s, '#1c1c22', 0.35);
-  base.rotation.x = 0.08;
-  put(group, base, 0, -0.42 * s, 0.22);
-  const deck = uiPlane(keyboardTex('laptop', 5, 13, true), 1.42 * s, 0.92 * s);
-  deck.rotation.x = -Math.PI / 2 + 0.08;
-  put(group, deck, 0, -0.38 * s, 0.24);
+  const alu = '#747d90';
+  // Tipped toward you, so the keyboard shows and the base never turns into a line.
+  const tilt = new THREE.Group();
+  tilt.rotation.x = 0.2;
+  put(group, tilt, 0, 0, 0);
+  const baseY = -0.44 * s;
+  put(tilt, box(1.58 * s, 0.07 * s, 1.04 * s, alu, 0.35, 0.03), 0, baseY, 0.18 * s);
+  const top = baseY + 0.036 * s;
+  const keys = uiPlane(keyboardTex('laptop', 5, 13), 1.36 * s, 0.46 * s, 0.03 * s);
+  keys.rotation.x = -Math.PI / 2;
+  put(tilt, keys, 0, top + 0.002, 0.04 * s);
+  put(tilt, box(0.5 * s, 0.008 * s, 0.3 * s, '#5d6679', 0.5, 0.003), 0, top, 0.47 * s);
   const lid = new THREE.Group();
-  lid.rotation.x = -0.55;
-  put(lid, box(1.55 * s, 0.96 * s, 0.07 * s, '#16161c', 0.32), 0, 0.48 * s, 0);
-  const src = artOf(world, 0)?.src;
-  if (src) put(lid, photo(src, 1.38 * s, 0.82 * s), 0, 0.48 * s, 0.045);
-  put(group, lid, 0, -0.38 * s, -0.28);
-  const hinge = box(1.42 * s, 0.04 * s, 0.06 * s, '#2a2a33', 0.4);
-  put(group, hinge, 0, -0.38 * s, -0.22);
-  bob(group);
+  lid.rotation.x = LID_OPEN;
+  put(lid, slab(1.58 * s, 1.02 * s, 0.05 * s, 0.06 * s, alu), 0, 0.52 * s, 0);
+  put(lid, slab(1.5 * s, 0.94 * s, 0.012 * s, 0.04 * s, '#0b0e16'), 0, 0.52 * s, 0.026 * s);
+  const screen = uiPlane(captionsTex(0), 1.44 * s, 0.864 * s, 0.025 * s);
+  put(lid, screen, 0, 0.52 * s, 0.035 * s);
+  put(tilt, lid, 0, top, -0.31 * s);
+  const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.026 * s, 0.026 * s, 1.3 * s, 12), mat('#4a5061'));
+  hinge.rotation.z = Math.PI / 2;
+  put(tilt, hinge, 0, top, -0.31 * s);
+  // The talk goes on: a new caption every few seconds, sooner while you look.
+  const face = screen.material as THREE.MeshBasicMaterial;
+  let shown = 0;
+  let held = 0;
+  animate(group, (_t, dt, active) => {
+    held += dt * (active ? 1.6 : 1);
+    if (held < 5) return;
+    held = 0;
+    shown = (shown + 1) % CAPTIONS.length;
+    face.map = captionsTex(shown) ?? face.map;
+  });
   group.userData.lid = lid;
   return finish(group, 0.22);
 }
 
-/** HAIT: a chalkboard, a stack of books, an apple. */
+/** HAIT: a chalkboard, with books, chalk and an apple on its tray. */
 function buildHait(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale;
-  put(group, box(1.92 * s, 1.22 * s, 0.08 * s, '#5a3a22', 0.65), 0, 0.16 * s, 0);
-  put(group, uiPlane(chalkTex(), 1.74 * s, 1.04 * s), 0, 0.16 * s, 0.05);
-  put(group, box(1.92 * s, 0.06 * s, 0.18 * s, '#4a301c', 0.6), 0, -0.48 * s, 0.06);
-  put(group, box(0.16 * s, 0.03 * s, 0.03 * s, '#f4f0e0', 0.4), -0.52 * s, -0.44 * s, 0.14);
-  put(group, box(0.1 * s, 0.03 * s, 0.03 * s, '#e8dcc0', 0.4), -0.32 * s, -0.44 * s, 0.14);
-  const eraser = box(0.22 * s, 0.05 * s, 0.1 * s, '#3a322e', 0.7);
-  put(group, eraser, 0.48 * s, -0.44 * s, 0.12);
-  ;['#6b3a32', '#2c3a4a', '#c4b8a4'].forEach((color, i) => {
-    const book = box(0.46 * s, 0.09 * s, 0.32 * s, color, 0.65);
-    book.rotation.y = -0.12 + i * 0.04;
-    put(group, book, -0.42 * s, -0.58 * s + i * 0.1 * s, 0.28);
+  const wood = '#6d4826';
+  put(group, box(1.92 * s, 1.22 * s, 0.08 * s, wood, 0.65, 0.03), 0, 0.16 * s, 0);
+  put(group, uiPlane(chalkTex(), 1.74 * s, 1.04 * s, 0.015 * s), 0, 0.16 * s, 0.042 * s);
+  const trayTop = -0.45 * s;
+  put(group, box(1.98 * s, 0.06 * s, 0.36 * s, wood, 0.6, 0.025), 0, trayTop - 0.03 * s, 0.15 * s);
+  // Books stacked on the tray, each turned a little.
+  let y = trayTop;
+  ;[
+    ['#9c3226', 0.085, 0.52, 0.05],
+    ['#2a5690', 0.07, 0.47, -0.07],
+    ['#c98a1e', 0.06, 0.42, 0.1],
+  ].forEach(([color, thick, wide, turn]) => {
+    const h = (thick as number) * s;
+    const w = (wide as number) * s;
+    const book = new THREE.Group();
+    put(book, box(w, h, 0.25 * s, color as string, 0.65, 0.012), 0, 0, 0);
+    // Spines face out, each with a pale title and two bands.
+    put(book, box(w * 0.4, h * 0.3, 0.006 * s, '#f1ead8', 0.8, 0.002), 0, 0, 0.124 * s);
+    for (const at of [-0.38, 0.38]) put(book, box(0.014 * s, h * 0.98, 0.006 * s, '#f1ead8', 0.8, 0.002), at * w, 0, 0.124 * s);
+    book.rotation.y = turn as number;
+    put(group, book, -0.58 * s, y + h / 2, 0.17 * s);
+    y += h;
+  });
+  ;[
+    ['#f7f3e6', 0.02, 0.24, 0.25],
+    ['#e9c46a', 0.2, 0.2, -0.3],
+  ].forEach(([color, x, z, turn]) => {
+    const chalk = new THREE.Mesh(new THREE.CylinderGeometry(0.017 * s, 0.017 * s, 0.15 * s, 10), mat(color as string));
+    chalk.rotation.set(Math.PI / 2, 0, Math.PI / 2 + (turn as number));
+    put(group, chalk, (x as number) * s, trayTop + 0.017 * s, (z as number) * s);
   });
   const apple = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: '#a3141a', roughness: MATTE, metalness: SHEEN, emissive: '#3a0406', emissiveIntensity: 0.3 });
-  const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.09 * s, 20, 14), skin);
-  fruit.scale.set(1.05, 0.92, 1.05);
-  put(apple, fruit, 0, 0, 0);
-  put(apple, box(0.025 * s, 0.08 * s, 0.025 * s, '#3a2418', 0.5), 0, 0.1 * s, 0);
-  const leaf = box(0.1 * s, 0.03 * s, 0.06 * s, '#3e9a62', 0.5);
-  leaf.rotation.z = 0.4;
-  put(apple, leaf, 0.06 * s, 0.14 * s, 0);
-  // Sits on the chalk tray (top at -0.45s) instead of floating in front of it.
-  put(group, apple, 0.7 * s, -0.37 * s, 0.08);
-  bob(group, eraser);
+  // Two overlapping lobes and a dimple read as an apple; one ball reads as a ball.
+  const skin = mat('#b81d1f');
+  for (const side of [-1, 1]) {
+    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.088 * s, 20, 16), skin);
+    lobe.scale.set(0.95, 1, 1.02);
+    put(apple, lobe, side * 0.022 * s, 0, 0);
+  }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008 * s, 0.01 * s, 0.07 * s, 8), mat('#5a3a22'));
+  stem.rotation.z = -0.2;
+  put(apple, stem, 0.004 * s, 0.105 * s, 0);
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.045 * s, 14, 10), mat('#358048'));
+  leaf.scale.set(1, 0.22, 0.5);
+  leaf.rotation.z = 0.45;
+  put(apple, leaf, 0.052 * s, 0.128 * s, 0);
+  put(group, apple, 0.7 * s, trayTop + 0.088 * s, 0.19 * s);
   return finish(group, 0.08);
 }
 
@@ -615,30 +730,32 @@ function buildHait(world: FloatWorld) {
 function buildLocalhost(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale * 1.05;
-  const alu = mat('#c9ccd2', 0.32, 0.55);
-  const shell = mat('#7fb08e', 0.45, 0.2);
+  const alu = mat('#8a93a5');
   // Foot and stand
-  put(group, new THREE.Mesh(new THREE.BoxGeometry(0.42 * s, 0.025 * s, 0.3 * s), alu), 0, -0.47 * s, -0.02);
-  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.2 * s, 0.32 * s, 0.03 * s), alu);
+  put(group, box(0.44 * s, 0.03 * s, 0.3 * s, '#8a93a5', 0.4, 0.014), 0, -0.55 * s, -0.02);
+  const stand = box(0.2 * s, 0.24 * s, 0.03 * s, '#8a93a5', 0.4, 0.01);
   stand.rotation.x = -0.14;
-  put(group, stand, 0, -0.32 * s, -0.08);
-  // Body: coloured back, aluminium chin, black bezel, screen
-  put(group, new THREE.Mesh(new THREE.BoxGeometry(1.06 * s, 0.78 * s, 0.05 * s), shell), 0, 0.12 * s, -0.03);
-  put(group, new THREE.Mesh(new THREE.BoxGeometry(1.06 * s, 0.14 * s, 0.055 * s), mat('#9cc7a9', 0.4, 0.25)), 0, -0.33 * s, -0.03);
-  put(group, box(1.0 * s, 0.6 * s, 0.01 * s, '#0a0d0b', 0.3), 0, 0.17 * s, 0.0);
-  put(group, uiPlane(localhostScreenTex(), 0.96 * s, 0.56 * s), 0, 0.17 * s, 0.008);
+  put(group, stand, 0, -0.44 * s, -0.08);
+  // One rounded shell in a painted green, with a paler chin, black glass and the face.
+  put(group, slab(1.08 * s, 0.92 * s, 0.09 * s, 0.075 * s, '#448a63'), 0, 0.05 * s, -0.045 * s);
+  put(group, slab(0.99 * s, 0.6 * s, 0.014 * s, 0.045 * s, '#0a0f0c'), 0, 0.17 * s, 0.002 * s);
+  put(group, uiPlane(localhostScreenTex(), 0.95 * s, 0.56 * s, 0.03 * s), 0, 0.17 * s, 0.0115 * s);
+  // Speaker slots on the chin
+  for (let i = 0; i < 6; i++) {
+    put(group, box(0.014 * s, 0.07 * s, 0.01 * s, '#1f4a34', 0.7, 0.004), (0.3 + i * 0.032) * s, -0.29 * s, 0.001 * s);
+  }
   // Eyes glow on top of the screen so they can pulse.
   const eyeMat = glow('#c8f5d4', 1.1);
   const eyeL = new THREE.Mesh(new THREE.CircleGeometry(0.035 * s, 16), eyeMat);
   const eyeR = new THREE.Mesh(new THREE.CircleGeometry(0.035 * s, 16), eyeMat);
-  put(group, eyeL, -0.135 * s, 0.25 * s, 0.012);
-  put(group, eyeR, 0.135 * s, 0.25 * s, 0.012);
+  put(group, eyeL, -0.135 * s, 0.25 * s, 0.0155 * s);
+  put(group, eyeR, 0.135 * s, 0.25 * s, 0.0155 * s);
   // Blinks every few seconds, and more often while you look at it. A lid the
   // colour of the screen covers each drawn eye; the glowing pupil squeezes to a slit.
   const lidMat = new THREE.MeshBasicMaterial({ color: linear('#121f17'), toneMapped: false });
   const lids = [-0.135, 0.135].map((x) => {
     const lid = new THREE.Mesh(new THREE.PlaneGeometry(0.112 * s, 0.138 * s), lidMat);
-    put(group, lid, x * s, 0.2316 * s, 0.01);
+    put(group, lid, x * s, 0.2316 * s, 0.0135 * s);
     lid.visible = false;
     return lid;
   });
@@ -668,15 +785,22 @@ function buildLocalhost(world: FloatWorld) {
       eye.position.y = eyeY + (lidY - eyeY) * c;
     }
   });
-  // The antenna stays: it's the robot's signature.
-  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012 * s, 0.012 * s, 0.2 * s, 8), alu);
-  put(group, antenna, 0.34 * s, 0.6 * s, -0.03);
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.04 * s, 12, 10), glow(world.accent, 1));
-  put(group, tip, 0.34 * s, 0.72 * s, -0.03);
+  // The antenna stays: it's the robot's signature. It is planted in the shell
+  // and sways from its foot, so it never comes loose.
+  const antenna = new THREE.Group();
+  put(antenna, new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.036 * s, 0.03 * s, 14), alu), 0, 0.01 * s, 0);
+  put(antenna, new THREE.Mesh(new THREE.CylinderGeometry(0.012 * s, 0.014 * s, 0.2 * s, 10), alu), 0, 0.11 * s, 0);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.046 * s, 18, 14), glow('#e9b44c', 0.55));
+  put(antenna, tip, 0, 0.235 * s, 0);
+  put(group, antenna, 0.34 * s, 0.505 * s, -0.045 * s);
+  let lively = 0;
+  animate(group, (t, dt, active) => {
+    lively += ((active ? 1 : 0) - lively) * Math.min(1, dt * 4);
+    antenna.rotation.z = Math.sin(t * (1.5 + lively * 0.1)) * (0.05 + 0.07 * lively);
+  });
   // Power light on the chin
-  const power = new THREE.Mesh(new THREE.CircleGeometry(0.014 * s, 10), glow('#d4b46a', 0.9));
-  put(group, power, 0, -0.33 * s, 0.0);
-  bob(group, antenna, tip);
+  const power = new THREE.Mesh(new THREE.CircleGeometry(0.016 * s, 14), glow('#f0c45e', 0.9));
+  put(group, power, -0.4 * s, -0.29 * s, 0.003 * s);
   return finish(group, 0.2, [eyeMat, tip.material as THREE.Material, power.material as THREE.Material]);
 }
 
@@ -684,25 +808,29 @@ function buildLocalhost(world: FloatWorld) {
 function buildPhone(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale * 1.12;
-  put(group, box(0.78 * s, 1.62 * s, 0.12 * s, '#1c1c1e', 0.22), 0, 0, 0);
-  put(group, box(0.72 * s, 1.54 * s, 0.02 * s, '#0a0a0c', 0.3), 0, 0, 0.055);
-  put(group, uiPlane(phoneUiTex(), 0.66 * s, 1.42 * s), 0, 0, 0.07);
-  put(group, box(0.24 * s, 0.07 * s, 0.03 * s, '#050506', 0.2), 0, 0.64 * s, 0.075);
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.03 * s, 0.02 * s), glow('#f4f0e8', 0.45));
-  put(group, bar, 0, -0.66 * s, 0.075);
-  put(group, box(0.025 * s, 0.12 * s, 0.04 * s, '#2a2a2e', 0.3), -0.405 * s, 0.32 * s, 0);
-  put(group, box(0.025 * s, 0.08 * s, 0.04 * s, '#2a2a2e', 0.3), -0.405 * s, 0.16 * s, 0);
-  put(group, box(0.025 * s, 0.05 * s, 0.03 * s, '#2a2a2e', 0.3), -0.405 * s, 0.46 * s, 0);
-  put(group, box(0.025 * s, 0.16 * s, 0.04 * s, '#2a2a2e', 0.3), 0.405 * s, 0.24 * s, 0);
+  const metal = '#5f6779';
+  put(group, slab(0.78 * s, 1.62 * s, 0.11 * s, 0.13 * s, metal), 0, 0, 0);
+  put(group, slab(0.735 * s, 1.575 * s, 0.016 * s, 0.11 * s, '#05070c'), 0, 0, 0.052 * s);
+  // The screen canvas is 420 × 920; the camera cutout and home bar are part of it.
+  const w = 0.69 * s;
+  const h = w * (920 / 420);
+  put(group, uiPlane(phoneUiTex(), w, h, 0.09 * s), 0, 0, 0.0615 * s);
+  // Side buttons, set into the frame.
+  ;[
+    [-1, 0.46, 0.07],
+    [-1, 0.32, 0.12],
+    [-1, 0.16, 0.12],
+    [1, 0.26, 0.18],
+  ].forEach(([side, y, tall]) => put(group, box(0.03 * s, tall * s, 0.045 * s, metal, 0.4, 0.01), side * 0.387 * s, y * s, 0));
   // Point at it and Studio starts listening: rings pulse out of the mic button.
   const ringFrom = linear('#6b9fff');
-  const ringTo = linear('#0c0c0e');
+  const ringTo = linear('#10131c');
   const rings = [0, 0.5].map((phase) => {
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.118 * s, 0.13 * s, 48),
+      new THREE.RingGeometry(0.134 * s, 0.147 * s, 48),
       new THREE.MeshBasicMaterial({ color: ringFrom.clone(), toneMapped: false }),
     );
-    put(group, ring, 0, -0.2147 * s, 0.072);
+    put(group, ring, 0, (0.5 - MIC_Y / 920) * h, 0.0635 * s);
     ring.visible = false;
     ring.userData.phase = phase;
     return ring;
@@ -717,10 +845,7 @@ function buildPhone(world: FloatWorld) {
       (ring.material as THREE.MeshBasicMaterial).color.copy(ringFrom).lerp(ringTo, 1 - (1 - u) * listen);
     }
   });
-  const mic = new THREE.Mesh(new THREE.BoxGeometry(0.07 * s, 0.035 * s, 0.02 * s), glow(world.accent, 0.7));
-  put(group, mic, 0.18 * s, 0.7 * s, 0.08);
-  bob(group, mic);
-  return finish(group, -0.28, [bar.material as THREE.Material, mic.material as THREE.Material], 0.1);
+  return finish(group, -0.28, [], 0.1);
 }
 
 function bronze(hex: string, rough = 0.4) {
@@ -728,27 +853,22 @@ function bronze(hex: string, rough = 0.4) {
 }
 
 function trophyPlaqueTex() {
-  return canvasTex('d22-plaque', 512, 280, (ctx, w, h) => {
+  return canvasTex('d22-plaque', 560, 240, (ctx, w, h) => {
     ctx.fillStyle = '#14110c';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#c9a36a';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(12, 12, w - 24, h - 24);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(22, 22, w - 44, h - 44);
+    ctx.strokeStyle = '#a98650';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#e8d09a';
-    ctx.font = '700 36px ui-serif, Georgia, serif';
-    ctx.fillText('STARCRAFT', w / 2, 78);
-    ctx.font = '600 18px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillStyle = '#c4a06a';
-    ctx.fillText('BROOD WAR  ·  WORLD CHAMPIONSHIP', w / 2, 118);
-    ctx.font = '700 42px ui-serif, Georgia, serif';
     ctx.fillStyle = '#f0dca8';
-    ctx.fillText('D22-SOSO', w / 2, 178);
-    ctx.font = '600 28px ui-sans-serif, system-ui, sans-serif';
+    ctx.font = '700 62px ui-serif, Georgia, serif';
+    ctx.fillText('STARCRAFT', w / 2, 84, w - 60);
     ctx.fillStyle = '#d4b46a';
-    ctx.fillText('1999', w / 2, 228);
+    ctx.font = '600 34px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('World Champion 1999', w / 2, 136, w - 60);
+    ctx.fillStyle = '#f0dca8';
+    ctx.font = '700 50px ui-serif, Georgia, serif';
+    ctx.fillText('D22-SOSO', w / 2, 196, w - 60);
   });
 }
 
@@ -756,9 +876,9 @@ function buildMarine(s: number) {
   // Rounded armour: big shoulder pads, a domed helmet and a rifle read as a
   // marine at a glance, where all-box shapes read as a toy robot.
   const marine = new THREE.Group();
-  const armor = '#8a5a30';
-  const dark = '#4a2c14';
-  const lite = '#c4924e';
+  const armor = '#573b1d';
+  const dark = '#2b1b0b';
+  const lite = '#7d5a2c';
   const cyl = (top: number, bottom: number, h: number, color: string) =>
     new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, h, 14), bronze(color, 0.36));
   const ball = (r: number, color: string) => new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), bronze(color, 0.34));
@@ -770,7 +890,7 @@ function buildMarine(s: number) {
   hips.scale.y = 0.62;
   put(marine, hips, 0, 0.24 * s, 0);
   put(marine, cyl(0.11 * s, 0.125 * s, 0.21 * s, armor), 0, 0.39 * s, 0);
-  put(marine, new THREE.Mesh(new THREE.BoxGeometry(0.12 * s, 0.09 * s, 0.04 * s), bronze(lite, 0.3)), 0, 0.4 * s, 0.1 * s);
+  put(marine, box(0.12 * s, 0.09 * s, 0.04 * s, lite, 0.3, 0.014), 0, 0.4 * s, 0.1 * s);
   // Oversized shoulder pads
   for (const x of [-0.17, 0.17]) {
     const pad = ball(0.085 * s, lite);
@@ -781,60 +901,87 @@ function buildMarine(s: number) {
   const gunArm = cyl(0.032 * s, 0.036 * s, 0.14 * s, armor);
   gunArm.rotation.z = -0.55;
   put(marine, gunArm, 0.19 * s, 0.4 * s, 0.05 * s);
-  const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.04 * s, 0.045 * s, 0.3 * s), bronze(dark, 0.4));
+  const rifle = box(0.04 * s, 0.045 * s, 0.3 * s, dark, 0.4, 0.014);
   rifle.rotation.x = 0.25;
   put(marine, rifle, 0.2 * s, 0.31 * s, 0.17 * s);
   const helm = ball(0.09 * s, armor);
   helm.scale.set(1, 0.95, 1.05);
   put(marine, helm, 0, 0.59 * s, 0.02 * s);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.03 * s, 0.02 * s), glow('#1a1208', 0.15));
-  put(marine, visor, 0, 0.58 * s, 0.1 * s);
+  // One band wrapped round the front of the helmet; a flat bar sinks in and leaves two eyes.
+  const band = new THREE.SphereGeometry(0.093 * s, 20, 6, Math.PI / 2 - 0.95, 1.9, Math.PI * 0.42, Math.PI * 0.17);
+  const visor = new THREE.Mesh(band, glow('#d99a3a', 0.35));
+  visor.scale.copy(helm.scale);
+  put(marine, visor, 0, 0.59 * s, 0.02 * s);
   marine.userData.visor = visor.material;
   return marine;
 }
 
-/** D22 archive: the Brood War championship trophy. */
+/** A straight column with grooves cut into it. */
+function flutedColumn(r: number, h: number) {
+  const flutes = 14;
+  const geometry = new THREE.CylinderGeometry(r, r, h, flutes * 8, 1, true);
+  const at = geometry.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < at.count; i++) {
+    const x = at.getX(i);
+    const z = at.getZ(i);
+    const groove = 1 - 0.1 * Math.abs(Math.sin((Math.atan2(x, z) * flutes) / 2)) ** 0.8;
+    at.setX(i, x * groove);
+    at.setZ(i, z * groove);
+  }
+  geometry.computeVertexNormals();
+  // The first and last column of points meet at the front; turn that seam to the back.
+  geometry.rotateY(Math.PI);
+  return geometry;
+}
+
+/** A square block whose top and bottom differ in width, for flared mouldings. */
+function flare(top: number, bottom: number, h: number, color: string) {
+  const geometry = new THREE.CylinderGeometry(top / Math.SQRT2, bottom / Math.SQRT2, h, 4, 1).toNonIndexed();
+  geometry.rotateY(Math.PI / 4);
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry, mat(color));
+}
+
+/** D22 archive: the 1999 StarCraft trophy, after the photo on the archive's front page.
+ *  A marine on a scrolled capital, a thick fluted column, and a plaque on a flared base. */
 function buildArchive(world: FloatWorld) {
   const group = new THREE.Group();
-  const s = world.scale * 0.96;
-  const armor = '#7a4e28';
-  const dark = '#4a2c14';
-  const lite = '#9a6434';
-
-  put(group, new THREE.Mesh(new THREE.BoxGeometry(0.76 * s, 0.1 * s, 0.76 * s), bronze(dark, 0.45)), 0, -0.92 * s, 0);
-  put(group, new THREE.Mesh(new THREE.BoxGeometry(0.64 * s, 0.24 * s, 0.64 * s), bronze(armor, 0.38)), 0, -0.75 * s, 0);
-  put(group, new THREE.Mesh(new THREE.BoxGeometry(0.72 * s, 0.06 * s, 0.72 * s), bronze(lite, 0.34)), 0, -0.6 * s, 0);
-  for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const) {
-    put(group, new THREE.Mesh(new THREE.BoxGeometry(0.09 * s, 0.12 * s, 0.09 * s), bronze(lite, 0.32)), x * 0.31 * s, -0.56 * s, z * 0.31 * s);
+  const s = world.scale;
+  const armor = '#4a3219';
+  const dark = '#24170a';
+  const lite = '#6b4c26';
+  // From the floor up. `y` is the top of what has been placed so far.
+  let y = -0.94 * s;
+  const stack = (part: THREE.Mesh, h: number) => {
+    put(group, part, 0, y + (h * s) / 2, 0);
+    y += h * s;
+  };
+  stack(box(0.92 * s, 0.06 * s, 0.92 * s, lite, 0.4, 0.014), 0.06);
+  stack(flare(0.74 * s, 0.88 * s, 0.14 * s, armor), 0.14);
+  stack(box(0.78 * s, 0.035 * s, 0.78 * s, lite, 0.4, 0.012), 0.035);
+  const plaqueY = y + 0.15 * s;
+  stack(box(0.72 * s, 0.3 * s, 0.72 * s, dark, 0.4, 0.014), 0.3);
+  put(group, uiPlane(trophyPlaqueTex(), 0.63 * s, 0.27 * s), 0, plaqueY, 0.362 * s);
+  stack(box(0.79 * s, 0.05 * s, 0.79 * s, lite, 0.4, 0.014), 0.05);
+  stack(new THREE.Mesh(new THREE.CylinderGeometry(0.285 * s, 0.33 * s, 0.05 * s, 40), mat(armor)), 0.05);
+  stack(new THREE.Mesh(flutedColumn(0.265 * s, 0.42 * s), mat(armor)), 0.42);
+  // Capital: a slab resting on two rolls whose scrolled ends face front.
+  const rollY = y + 0.012 * s;
+  for (const side of [-1, 1]) {
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.075 * s, 0.075 * s, 0.72 * s, 24), mat(armor));
+    roll.rotation.x = Math.PI / 2;
+    put(group, roll, side * 0.325 * s, rollY, 0);
+    put(group, new THREE.Mesh(new THREE.TorusGeometry(0.052 * s, 0.012 * s, 8, 24), mat(lite)), side * 0.325 * s, rollY, 0.36 * s);
+    put(group, new THREE.Mesh(new THREE.SphereGeometry(0.022 * s, 12, 10), mat(lite)), side * 0.325 * s, rollY, 0.362 * s);
   }
-
-  const plaque = trophyPlaqueTex();
-  const plate = uiPlane(plaque, 0.5 * s, 0.28 * s);
-  put(group, plate, 0, -0.75 * s, 0.335 * s);
-  put(group, box(0.54 * s, 0.32 * s, 0.03 * s, '#1a1610', 0.5), 0, -0.75 * s, 0.315 * s);
-
-  const colH = 0.88 * s;
-  const colR = 0.13 * s;
-  const colY = -0.12 * s;
-  put(group, new THREE.Mesh(new THREE.CylinderGeometry(colR, colR * 1.08, colH, 20), bronze(armor, 0.36)), 0, colY, 0);
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const flute = new THREE.Mesh(new THREE.BoxGeometry(0.032 * s, colH * 0.88, 0.02 * s), bronze(dark, 0.5));
-    put(group, flute, Math.sin(a) * colR * 0.97, colY, Math.cos(a) * colR * 0.97);
-    flute.rotation.y = a;
-  }
-  put(group, new THREE.Mesh(new THREE.CylinderGeometry(colR * 1.22, colR * 1.14, 0.07 * s, 16), bronze(lite, 0.32)), 0, colY - colH * 0.48, 0);
-  put(group, new THREE.Mesh(new THREE.CylinderGeometry(colR * 1.16, colR * 1.28, 0.08 * s, 16), bronze(lite, 0.32)), 0, colY + colH * 0.48, 0);
-
-  put(group, new THREE.Mesh(new THREE.BoxGeometry(0.56 * s, 0.08 * s, 0.56 * s), bronze(armor, 0.34)), 0, 0.38 * s, 0);
-  put(group, new THREE.Mesh(new THREE.BoxGeometry(0.42 * s, 0.05 * s, 0.42 * s), bronze(lite, 0.3)), 0, 0.45 * s, 0);
-
+  put(group, box(0.62 * s, 0.1 * s, 0.66 * s, armor, 0.4, 0.02), 0, y + 0.03 * s, 0);
+  y += 0.075 * s;
+  stack(box(0.84 * s, 0.055 * s, 0.76 * s, lite, 0.4, 0.02), 0.055);
   const marine = buildMarine(s);
-  marine.scale.setScalar(0.85);
-  put(group, marine, 0, 0.48 * s, 0);
-  bob(group, marine);
+  marine.scale.setScalar(1.12);
+  put(group, marine, 0, y - 0.004 * s, 0);
   const visor = marine.userData.visor as THREE.Material | undefined;
-  return finish(group, 0.32, visor ? [visor] : []);
+  return finish(group, 0.28, visor ? [visor] : []);
 }
 
 /** Study: the two diplomas. */
@@ -845,7 +992,7 @@ function buildStudy(world: FloatWorld) {
     diplomaTex('Trine University', 'Master of Science', 'Information Studies', 'May 2026', '#1a365d'),
     0.78 * s,
     1.04 * s,
-    '#5a3a22',
+    '#5e3f22',
   );
   trine.rotation.y = -0.34;
   trine.rotation.z = -0.04;
@@ -854,7 +1001,7 @@ function buildStudy(world: FloatWorld) {
     diplomaTex('Trinity College', 'Bachelor of Science', 'Computer Science and Mathematics', 'May 2020', '#4a1c24'),
     0.78 * s,
     1.04 * s,
-    '#3a2418',
+    '#4a2e1a',
   );
   trinity.rotation.y = 0.34;
   trinity.rotation.z = 0.04;
@@ -865,173 +1012,43 @@ function buildStudy(world: FloatWorld) {
 
 function diplomaFrame(tex: THREE.Texture | null, w: number, h: number, wood: string) {
   const frame = new THREE.Group();
-  put(frame, box(w + 0.1, h + 0.1, 0.06, wood, 0.6), 0, 0, 0);
-  put(frame, box(w + 0.04, h + 0.04, 0.02, '#e0b15c', 0.35), 0, 0, 0.025);
-  put(frame, uiPlane(tex, w, h), 0, 0, 0.045);
+  put(frame, box(w + 0.12, h + 0.12, 0.07, wood, 0.6, 0.025), 0, 0, 0);
+  put(frame, box(w + 0.03, h + 0.03, 0.02, '#d9a441', 0.35, 0.006), 0, 0, 0.029);
+  put(frame, uiPlane(tex, w, h), 0, 0, 0.041);
   return frame;
 }
 
-function hexVerts(cx: number, cy: number, r: number) {
-  const verts: [number, number][] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i - Math.PI / 2;
-    verts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
-  }
-  return verts;
-}
+/** The Legend badge's corners on its 246 × 278 art, clockwise from the top. */
+const BADGE = { w: 246, h: 278, corners: [[123.3, 10], [241, 75], [241, 211], [123.3, 277], [5.5, 211], [5.5, 75]] };
 
-function hexPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
-  const verts = hexVerts(cx, cy, r);
-  ctx.beginPath();
-  verts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-  ctx.closePath();
-  return verts;
-}
-
-function paintLegendGem(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  ctx.clearRect(0, 0, w, h);
-  const cx = w / 2;
-  const cy = h / 2;
-  const r = w * 0.4;
-  const halo = ctx.createRadialGradient(cx, cy, r * 0.5, cx, cy, r * 1.2);
-  halo.addColorStop(0, 'rgba(255, 196, 72, 0.55)');
-  halo.addColorStop(0.62, 'rgba(232, 168, 48, 0.18)');
-  halo.addColorStop(1, 'rgba(232, 168, 48, 0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  const verts = hexPath(ctx, cx, cy, r);
-  ctx.save();
-  ctx.clip();
-  const v = (i: number) => verts[i];
-  const facet = (a: number, b: number, inner: string, outer: string, hx: number, hy: number) => {
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(v(a)[0], v(a)[1]);
-    ctx.lineTo(v(b)[0], v(b)[1]);
-    ctx.closePath();
-    const g = ctx.createLinearGradient(cx, cy, cx + hx * r, cy + hy * r);
-    g.addColorStop(0, inner);
-    g.addColorStop(1, outer);
-    ctx.fillStyle = g;
-    ctx.fill();
-  };
-  facet(0, 1, '#e8b44a', '#f4e4b0', 0.45, -0.7);
-  facet(1, 2, '#d49228', '#c07820', 0.8, 0.12);
-  facet(2, 3, '#c07818', '#a85c14', 0.28, 0.82);
-  facet(3, 4, '#8a4010', '#6a2c0c', -0.22, 0.78);
-  facet(4, 5, '#a84814', '#7a3010', -0.78, 0.08);
-  facet(5, 0, '#c87828', '#dca040', -0.38, -0.68);
-  ctx.strokeStyle = 'rgba(48, 22, 6, 0.38)';
-  ctx.lineWidth = r * 0.016;
-  ctx.beginPath();
-  ctx.moveTo(v(5)[0], v(5)[1]);
-  ctx.lineTo(v(2)[0], v(2)[1]);
-  ctx.moveTo(v(1)[0], v(1)[1]);
-  ctx.lineTo(v(4)[0], v(4)[1]);
-  ctx.stroke();
-  ctx.restore();
-
-  hexPath(ctx, cx, cy, r);
-  ctx.lineJoin = 'miter';
-  ctx.miterLimit = 2.4;
-  ctx.strokeStyle = '#3a220c';
-  ctx.lineWidth = r * 0.09;
-  ctx.stroke();
-  ctx.strokeStyle = '#c9a050';
-  ctx.lineWidth = r * 0.026;
-  ctx.stroke();
-
-  ctx.font = `700 ${Math.round(r * 1.08)}px Georgia, 'Palatino Linotype', Palatino, ui-serif, serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#2a1608';
-  ctx.lineWidth = r * 0.055;
-  ctx.strokeText('1', cx, cy + r * 0.04);
-  ctx.fillStyle = '#f3ead4';
-  ctx.fillText('1', cx, cy + r * 0.04);
-}
-
-function punchLegendPhoto(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: number) {
-  ctx.clearRect(0, 0, size, size);
-  const scale = Math.min(size / img.width, size / img.height) * 0.96;
-  const dw = img.width * scale;
-  const dh = img.height * scale;
-  ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
-  const shot = ctx.getImageData(0, 0, size, size);
-  const px = shot.data;
-  const cx = size / 2;
-  const cy = size / 2;
-  const r = size * 0.4;
-  const sqrt3 = Math.sqrt(3);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      const nx = (x - cx) / r;
-      const ny = (y - cy) / r;
-      const hex = Math.max((Math.abs(nx) * 2) / sqrt3, Math.abs(nx) / sqrt3 + Math.abs(ny));
-      let keep = 1;
-      if (hex > 1.16) keep = 0;
-      else if (hex > 1) keep = 1 - (hex - 1) / 0.16;
-      const lum = (px[i] + px[i + 1] + px[i + 2]) / 3;
-      if (hex > 1 && lum > 210) keep *= Math.max(0, (230 - lum) / 20);
-      px[i + 3] = Math.round(px[i + 3] * keep);
-    }
-  }
-  ctx.putImageData(shot, 0, 0);
-}
-
-function legendGemTex() {
-  const key = 'legend-1';
-  const hit = texCache.get(key);
-  if (hit) return hit;
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  paintLegendGem(ctx, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.encoding = THREE.sRGBEncoding;
-  tex.anisotropy = 8;
-  texCache.set(key, tex);
-  const img = new Image();
-  img.decoding = 'async';
-  img.onload = () => {
-    punchLegendPhoto(ctx, img, size);
-    tex.needsUpdate = true;
-  };
-  img.src = '/play/legend-rank1.png';
-  return tex;
-}
-
-/** Play: the Rank 1 Legend gem. */
+/** Play: the Rank 1 Legend badge from the game, on a solid bronze hexagon. */
 function buildPlay(world: FloatWorld) {
   const group = new THREE.Group();
-  const s = world.scale * 1.22;
-  const tex = legendGemTex();
-  const faceMat = new THREE.MeshBasicMaterial({
-    map: tex ?? undefined,
-    color: tex ? 0xffffff : 0xe8b44a,
-    transparent: true,
-    alphaTest: 0.12,
-    depthWrite: true,
-    toneMapped: false,
-    side: THREE.DoubleSide,
+  const unit = (world.scale * 1.44) / BADGE.h;
+  const shape = new THREE.Shape(
+    BADGE.corners.map(([x, y]) => new THREE.Vector2((x - BADGE.w / 2) * unit, (BADGE.h / 2 - y) * unit)),
+  );
+  const depth = 26 * unit;
+  put(group, new THREE.Mesh(extrude(shape, depth, 3 * unit), mat('#5a3414')), 0, 0, 0);
+  const geometry = new THREE.ShapeGeometry(shape);
+  const at = geometry.attributes.position;
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < at.count; i++) {
+    uv.setXY(i, at.getX(i) / unit / BADGE.w + 0.5, at.getY(i) / unit / BADGE.h + 0.5);
+  }
+  // Bronze until the art arrives: a texture that hasn't loaded draws black.
+  const front = new THREE.MeshBasicMaterial({ color: linear('#8a5220'), toneMapped: false });
+  new THREE.TextureLoader().load('/play/legend-rank1.webp', (art) => {
+    art.encoding = THREE.sRGBEncoding;
+    art.anisotropy = 8;
+    front.map = art;
+    front.color.set(0xffffff);
+    front.needsUpdate = true;
   });
-  faceMat.userData.keepTransparent = true;
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.22 * s, 1.22 * s), faceMat);
-  put(group, face, 0, 0, 0);
-  group.frustumCulled = false;
-  face.frustumCulled = false;
-  group.userData.span = 1.22 * s;
-  group.userData.faceCam = true;
-  bob(group, face);
-  return finish(group, 0, []);
+  const face = new THREE.Mesh(geometry, front);
+  face.scale.setScalar(0.985);
+  put(group, face, 0, 0, depth / 2 + 0.002);
+  return finish(group, 0.1);
 }
 
 function notebookTex() {
@@ -1168,7 +1185,7 @@ function buildTutoring(world: FloatWorld) {
   const tilt = new THREE.Group();
   tilt.rotation.x = -0.32;
   // Cover, then the pages on top of it.
-  put(tilt, box(2.0 * s, 1.26 * s, 0.05 * s, '#2a5a48', 0.7), 0, 0, -0.04 * s);
+  put(tilt, box(2.0 * s, 1.26 * s, 0.05 * s, '#1f6248', 0.7, 0.02), 0, 0, -0.04 * s);
   put(tilt, box(1.92 * s, 1.18 * s, 0.03 * s, '#ece6d8', 0.8), 0, 0, 0);
   put(tilt, uiPlane(notebookTex(), 1.9 * s, 1.16 * s), 0, 0, 0.017 * s);
   // Spiral rings down the spine.
@@ -1181,24 +1198,28 @@ function buildTutoring(world: FloatWorld) {
   put(group, tilt, 0, -0.1 * s, 0);
   // Pencil lying across the right page.
   const pencil = new THREE.Group();
-  put(pencil, new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.03 * s, 0.9 * s, 6), mat('#e2b34a', 0.6)), 0, 0, 0);
-  put(pencil, new THREE.Mesh(new THREE.ConeGeometry(0.03 * s, 0.1 * s, 6), mat('#e8d4b0', 0.7)), 0, -0.5 * s, 0);
-  put(pencil, new THREE.Mesh(new THREE.ConeGeometry(0.01 * s, 0.035 * s, 6), mat('#2a2a2a', 0.6)), 0, -0.56 * s, 0);
-  put(pencil, new THREE.Mesh(new THREE.CylinderGeometry(0.032 * s, 0.032 * s, 0.07 * s, 8), mat('#b9bec6', 0.4, 0.4)), 0, 0.48 * s, 0);
-  const eraser = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.03 * s, 0.06 * s, 8), mat('#d77a7a', 0.7));
+  put(pencil, new THREE.Mesh(new THREE.CylinderGeometry(0.034 * s, 0.034 * s, 0.9 * s, 6), mat('#d99514', 0.6)), 0, 0, 0);
+  // Cones point up; the sharpened end is at the bottom, so both are turned over.
+  const wood = new THREE.Mesh(new THREE.ConeGeometry(0.034 * s, 0.13 * s, 12), mat('#ecd3a6', 0.7));
+  const lead = new THREE.Mesh(new THREE.ConeGeometry(0.0135 * s, 0.048 * s, 12), mat('#23262e', 0.6));
+  wood.rotation.x = lead.rotation.x = Math.PI;
+  put(pencil, wood, 0, -0.515 * s, 0);
+  put(pencil, lead, 0, -0.558 * s, 0);
+  put(pencil, new THREE.Mesh(new THREE.CylinderGeometry(0.036 * s, 0.036 * s, 0.07 * s, 12), mat('#b9bec6', 0.4, 0.4)), 0, 0.48 * s, 0);
+  const eraser = new THREE.Mesh(new THREE.CylinderGeometry(0.033 * s, 0.033 * s, 0.06 * s, 12), mat('#e07b80', 0.7));
   put(pencil, eraser, 0, 0.545 * s, 0);
   pencil.rotation.z = 1.35;
   pencil.rotation.x = 0.2;
   put(group, pencil, 0.55 * s, -0.5 * s, 0.38 * s);
   // The video call, floating up behind the notebook's left corner: it's online.
   const call = new THREE.Group();
-  put(call, box(0.98 * s, 0.64 * s, 0.05 * s, '#141820', 0.4), 0, 0, -0.03 * s);
-  put(call, uiPlane(callTex(world.accent), 0.92 * s, 0.575 * s), 0, 0, 0);
+  put(call, slab(0.98 * s, 0.64 * s, 0.05 * s, 0.04 * s, '#66718a'), 0, 0, -0.03 * s);
+  put(call, uiPlane(callTex(world.accent), 0.92 * s, 0.575 * s, 0.025 * s), 0, 0, 0);
   const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.018 * s, 12), glow(world.accent, 1.1));
   put(call, lamp, 0, 0.3 * s, 0.002 * s);
   call.rotation.set(0.04, 0.22, -0.04);
   put(group, call, -1.02 * s, 0.4 * s, -0.3 * s);
-  bob(group, pencil, call);
+  bob(group, call);
   return finish(group, 0.12, [lamp.material as THREE.Material]);
 }
 
@@ -1207,20 +1228,20 @@ function contractTex() {
     ctx.fillStyle = '#fbf8f1';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#1f2a3a';
-    ctx.font = '700 26px ui-serif, Georgia, serif';
-    ctx.fillText('Statement of Work', 30, 56);
-    ctx.font = '600 15px ui-sans-serif, system-ui, sans-serif';
+    ctx.font = '700 38px ui-serif, Georgia, serif';
+    ctx.fillText('Statement of Work', 30, 60, w - 60);
+    ctx.font = '600 18px ui-sans-serif, system-ui, sans-serif';
     ctx.fillStyle = '#8a6a4a';
-    ctx.fillText('FIXED PRICE · REMOTE', 30, 84);
+    ctx.fillText('FIXED PRICE · REMOTE', 30, 92);
     ctx.fillStyle = '#c9bfae';
-    for (let i = 0; i < 9; i++) {
-      const y = 118 + i * 30;
-      ctx.fillRect(30, y, i % 3 === 2 ? 210 : w - 60, 7);
+    for (let i = 0; i < 6; i++) {
+      const y = 120 + i * 32;
+      ctx.fillRect(30, y, i % 3 === 2 ? 210 : w - 60, 9);
     }
     ctx.fillStyle = '#1f2a3a';
-    ctx.font = '600 16px ui-sans-serif, system-ui, sans-serif';
+    ctx.font = '600 21px ui-sans-serif, system-ui, sans-serif';
     ['Scope', 'Audit', 'Build', 'Launch'].forEach((step, i) => {
-      ctx.fillText(`${i + 1}. ${step}`, 30 + (i % 2) * 170, 400 + Math.floor(i / 2) * 26);
+      ctx.fillText(`${i + 1}. ${step}`, 30 + (i % 2) * 170, 340 + Math.floor(i / 2) * 34);
     });
     ctx.strokeStyle = '#3a4558';
     ctx.lineWidth = 1.5;
@@ -1229,7 +1250,8 @@ function contractTex() {
     ctx.lineTo(w - 30, h - 44);
     ctx.stroke();
     ctx.strokeStyle = '#2c4a8a';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(44, h - 54);
     ctx.bezierCurveTo(70, h - 92, 90, h - 30, 116, h - 66);
@@ -1243,23 +1265,20 @@ function contractTex() {
 function buildContract(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale * 1.05;
-  const leather = mat('#3e2616', 0.7);
-  const trim = mat('#24150c', 0.7);
-  const brass = mat('#c9a25a', 0.4, 0.5);
+  const leather = '#5e341c';
+  const trim = '#371c0e';
+  const brass = '#b98228';
   const caseGroup = new THREE.Group();
-  put(caseGroup, new THREE.Mesh(new THREE.BoxGeometry(1.5 * s, 1.0 * s, 0.4 * s), leather), 0, 0, 0);
-  put(caseGroup, new THREE.Mesh(new THREE.BoxGeometry(1.52 * s, 0.05 * s, 0.42 * s), trim), 0, 0.22 * s, 0);
-  put(caseGroup, new THREE.Mesh(new THREE.BoxGeometry(1.52 * s, 0.05 * s, 0.42 * s), trim), 0, -0.48 * s, 0);
-  // Handle.
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.18 * s, 0.035 * s, 8, 20, Math.PI), trim);
-  put(caseGroup, handle, 0, 0.5 * s, 0);
-  ;[-0.18, 0.18].forEach((x) => put(caseGroup, box(0.06 * s, 0.05 * s, 0.1 * s, '#c9a25a', 0.4), x * s, 0.52 * s, 0));
-  // Clasps.
-  const clasps: THREE.Mesh[] = [];
+  put(caseGroup, box(1.5 * s, 1.0 * s, 0.4 * s, leather, 0.7, 0.07), 0, 0, 0);
+  put(caseGroup, box(1.515 * s, 0.045 * s, 0.415 * s, trim, 0.7, 0.02), 0, 0.2 * s, 0);
+  // Handle: a leather grip held by two brass mounts.
+  const grip = new THREE.TorusGeometry(0.19 * s, 0.036 * s, 12, 28, Math.PI);
+  put(caseGroup, new THREE.Mesh(grip, mat(trim)), 0, 0.51 * s, 0);
+  ;[-0.19, 0.19].forEach((x) => put(caseGroup, box(0.1 * s, 0.05 * s, 0.12 * s, brass, 0.4, 0.014), x * s, 0.51 * s, 0));
+  // Clasps
   ;[-0.45, 0.45].forEach((x) => {
-    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.16 * s, 0.12 * s, 0.03 * s), brass);
-    put(caseGroup, clasp, x * s, 0.22 * s, 0.215 * s);
-    clasps.push(clasp);
+    put(caseGroup, box(0.16 * s, 0.15 * s, 0.035 * s, brass, 0.4, 0.014), x * s, 0.2 * s, 0.212 * s);
+    put(caseGroup, box(0.035 * s, 0.06 * s, 0.02 * s, trim, 0.4, 0.008), x * s, 0.185 * s, 0.23 * s);
   });
   caseGroup.rotation.y = -0.28;
   put(group, caseGroup, -0.18 * s, -0.08 * s, -0.1 * s);
@@ -1269,15 +1288,21 @@ function buildContract(world: FloatWorld) {
   put(doc, uiPlane(contractTex(), 0.72 * s, 0.94 * s), 0, 0, 0);
   doc.rotation.set(-0.08, 0.32, 0.06);
   put(group, doc, 0.6 * s, -0.12 * s, 0.32 * s);
-  // A pen with a lit cap in the accent colour.
+  // The pen has just finished the signature: nib on the line, barrel clear of the text.
+  // It belongs to the page, so the two drift together.
   const pen = new THREE.Group();
-  put(pen, new THREE.Mesh(new THREE.CylinderGeometry(0.022 * s, 0.022 * s, 0.6 * s, 10), mat('#1c1c22', 0.4)), 0, 0, 0);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * s, 0.025 * s, 0.14 * s, 10), glow(world.accent, 0.7));
-  put(pen, cap, 0, 0.3 * s, 0);
-  pen.rotation.z = -0.9;
-  put(group, pen, 0.05 * s, -0.55 * s, 0.5 * s);
-  bob(group, doc, pen);
-  return finish(group, 0.12, [cap.material as THREE.Material]);
+  const nib = new THREE.Mesh(new THREE.ConeGeometry(0.022 * s, 0.075 * s, 12), mat(brass));
+  nib.rotation.x = Math.PI;
+  put(pen, nib, 0, 0.0375 * s, 0);
+  put(pen, new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.022 * s, 0.24 * s, 14), mat('#27407c')), 0, 0.195 * s, 0);
+  put(pen, new THREE.Mesh(new THREE.CylinderGeometry(0.033 * s, 0.033 * s, 0.025 * s, 14), mat(brass)), 0, 0.325 * s, 0);
+  put(pen, new THREE.Mesh(new THREE.CylinderGeometry(0.028 * s, 0.032 * s, 0.26 * s, 14), mat('#27407c')), 0, 0.465 * s, 0);
+  put(pen, new THREE.Mesh(new THREE.SphereGeometry(0.028 * s, 14, 10), mat(brass)), 0, 0.595 * s, 0);
+  pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.8, 0.3, 0.52).normalize());
+  // Where the signature ends on the 400 × 520 page.
+  put(doc, pen, (244 / 400 - 0.5) * 0.72 * s, (0.5 - 462 / 520) * 0.94 * s, 0.004 * s);
+  bob(group, doc);
+  return finish(group, 0.12);
 }
 
 function buildWorld(world: FloatWorld) {
@@ -1324,11 +1349,9 @@ type Floater = {
   phase: number;
   span: number;
   homeScale: number;
-  /** Desktop resting place and size; phones recompute home/homeScale on resize. */
+  /** Where the world was placed by hand. It decides the order round the desktop orbit. */
   deskHome: THREE.Vector3;
-  deskScale: number;
   label: [number, number];
-  deskLabel: [number, number];
   /** Mesh top and bottom at scale 1, so the name sits above the object. */
   crownLocal: number;
   footLocal: number;
@@ -1448,9 +1471,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   camera.position.set(0, 0, 9.5);
 
   // Theme-aware material registries, filled as the galaxy is built.
-  const starMats: { mat: THREE.PointsMaterial; dark: number; light: number }[] = [];
-  const nebulaMats: THREE.MeshBasicMaterial[] = [];
-  const ambient = new THREE.AmbientLight(0x8fa3c4, 0.8);
+  const skyDay = { value: 0 };
+  const skyColor = { value: new THREE.Color() };
+  let starMat: THREE.ShaderMaterial | null = null;
+  const ambient = new THREE.AmbientLight(0x8fa3c4, 0.6);
   const sun = new THREE.DirectionalLight(0xfff1d8, 1.5);
   sun.position.set(6, 10, 8);
   const fill = new THREE.DirectionalLight(0x7aa2ff, 0.45);
@@ -1471,10 +1495,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     const hour = new Date().getHours();
     const part = hour >= 5 && hour < 8 ? 'dawn' : hour >= 8 && hour < 17 ? 'day' : hour >= 17 && hour < 20 ? 'dusk' : 'night';
     const skies = {
-      dawn: { light: 0xe6e3e4, dark: 0x0b0810, sun: 0xffd9b0 },
-      day: { light: 0xdfe4ee, dark: 0x050915, sun: 0xfff1d8 },
-      dusk: { light: 0xe2e1ea, dark: 0x0c0712, sun: 0xffcf9e },
-      night: { light: 0xd9deea, dark: 0x04060d, sun: 0xe6ecff },
+      dawn: { light: 0xe6e3e4, dark: 0x060409, sun: 0xffd9b0 },
+      day: { light: 0xdfe4ee, dark: 0x02040a, sun: 0xfff1d8 },
+      dusk: { light: 0xe2e1ea, dark: 0x06030a, sun: 0xffcf9e },
+      night: { light: 0xd9deea, dark: 0x020308, sun: 0xe6ecff },
     }[part];
     root.dataset.sky = part;
     sun.color.setHex(skies.sun);
@@ -1486,13 +1510,17 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     scene.background = bg;
     scene.fog = new THREE.Fog(bg, 14, 34);
     dimColor.value.copy(bg);
-    // Stars and nebulae are tuned per theme; the dark station frames read
-    // as cards against the pale sky, so only the sky elements change.
-    for (const star of starMats) star.mat.color.setHex(light ? star.light : star.dark);
-    for (const wash of nebulaMats) wash.opacity = light ? 0.3 : 0.55;
+    // In the light theme the same sky is printed as a star chart: ink on paper.
+    skyDay.value = light ? 1 : 0;
+    skyColor.value.copy(bg);
+    if (starMat) {
+      starMat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+      starMat.needsUpdate = true;
+    }
     renderer.toneMappingExposure = light ? 0.92 : 1.1;
-    ambient.intensity = light ? 1.05 : 0.8;
-    sun.intensity = light ? 1.15 : 1.5;
+    // One hard sun and little fill: nothing scatters light out here.
+    ambient.intensity = light ? 1.05 : 0.6;
+    sun.intensity = light ? 1.15 : 1.75;
     fill.intensity = light ? 0.3 : 0.45;
     rim.intensity = light ? 0.28 : 0.55;
     core.intensity = light ? 0.3 : 1;
@@ -1508,24 +1536,201 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   const sky = new THREE.Group();
   galaxy.add(sky);
 
-  // Starfields: square points in a big box of space. Nebula washes off-axis.
-  const laneDepth = 70;
-  for (const [count, color, lightColor, size] of [
-    [1100, 0x8395bc, 0x8593ad, 1.2],
-    [220, 0xf0d7a0, 0x8a6a1f, 2],
-  ] as const) {
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 70;
-      pos[i * 3 + 1] = (Math.random() - 0.5) * 40;
-      pos[i * 3 + 2] = 8 - Math.random() * laneDepth;
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pointsMat = new THREE.PointsMaterial({ color, size, sizeAttenuation: false, fog: false });
-    starMats.push({ mat: pointsMat, dark: color, light: lightColor });
-    sky.add(new THREE.Points(geo, pointsMat));
+  // The sky, from far to near: the Milky Way on a dome, stars at real depths so
+  // they slide past each other, then a planet. See sky-shaders.ts.
+  const skyRandom = seeded(20);
+  const galaxyAxes = lowPower ? galaxyFrame(0.2, -0.02, 0.95) : galaxyFrame(0.34, 0.2, 0.52);
+  const skySpan = { x: lowPower ? 0.85 : 1.25, y: 0.8 };
+  // Software renderers draw the noise on the CPU; give them a smaller map.
+  const gpuInfo = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
+  const gpuName = gpuInfo ? String(renderer.getContext().getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL)) : '';
+  const mapScale = /swiftshader|llvmpipe|software/i.test(gpuName) ? 0.25 : lowPower ? 0.5 : 1;
+
+  // Heavy noise is drawn into a texture once, a strip per frame, then only read.
+  const bakes: { target: THREE.WebGLRenderTarget; material: THREE.ShaderMaterial; strip: number; done: { value: number } }[] = [];
+  const bakeCamera = new THREE.Camera();
+  const bakeQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  bakeQuad.frustumCulled = false;
+  const bakeScene = new THREE.Scene();
+  bakeScene.add(bakeQuad);
+  const bakeStrips = 6;
+  const bake = (width: number, height: number, fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => {
+    const target = new THREE.WebGLRenderTarget(Math.round(width * mapScale), Math.round(height * mapScale), { depthBuffer: false });
+    const material = new THREE.ShaderMaterial({
+      uniforms,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader,
+    });
+    const done = { value: 0 };
+    bakes.push({ target, material, strip: 0, done });
+    return { map: { value: target.texture }, done };
+  };
+  function bakeNext() {
+    const job = bakes.find((item) => item.strip < bakeStrips);
+    if (!job) return;
+    const { target, material } = job;
+    const top = Math.floor((target.height * job.strip) / bakeStrips);
+    target.scissor.set(0, top, target.width, Math.floor((target.height * (job.strip + 1)) / bakeStrips) - top);
+    target.scissorTest = true;
+    bakeQuad.material = material;
+    renderer.setRenderTarget(target);
+    renderer.render(bakeScene, bakeCamera);
+    renderer.setRenderTarget(null);
+    job.strip += 1;
+    if (job.strip === bakeStrips) material.dispose();
   }
+  // The baked maps live only on the GPU, so a lost context takes them with it. Draw them again.
+  viewEl.addEventListener('webglcontextrestored', () => {
+    for (const job of bakes) {
+      job.strip = 0;
+      job.done.value = 0;
+    }
+  }, { signal });
+
+  const skyMap = bake(2048 * (skySpan.x / 1.25), 1310, `${GALAXY}
+    uniform vec2 uSpan;
+    varying vec2 vUv;
+    void main() {
+      vec2 a = (vUv * 2.0 - 1.0) * uSpan;
+      vec3 c = milkyWay(vec3(sin(a.x) * cos(a.y), sin(a.y), -cos(a.x) * cos(a.y)));
+      // Square root keeps the near-black steps fine enough not to band.
+      gl_FragColor = vec4(sqrt(clamp(c * 0.7, 0.0, 1.0)), 1.0);
+    }`, {
+    uGalaxy: { value: new THREE.Matrix3().fromArray(galaxyAxes.flat()) },
+    uSpan: { value: new THREE.Vector2(skySpan.x, skySpan.y) },
+  });
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(100, 48, 32),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        uMap: skyMap.map,
+        uReady: skyMap.done,
+        uLevel: { value: lowPower ? 0.75 : 1 },
+        uSpan: { value: new THREE.Vector2(skySpan.x, skySpan.y) },
+        uDay: skyDay,
+        uSky: skyColor,
+      },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        uniform sampler2D uMap; uniform float uReady; uniform float uLevel; uniform vec2 uSpan; uniform float uDay; uniform vec3 uSky;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          vec2 at = vec2(atan(d.x, -d.z), asin(d.y)) / uSpan;
+          vec3 c = texture2D(uMap, at * 0.5 + 0.5).rgb;
+          c = c * c * uLevel * uReady * step(abs(at.x), 1.0) * step(abs(at.y), 1.0);
+          float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+          float wash = 0.26 * (1.0 - exp(-dot(c, vec3(0.3, 0.5, 0.2)) * 4.0));
+          gl_FragColor = vec4(mix(uSky + c, mix(uSky, vec3(0.54, 0.67, 0.92), wash), uDay) + grain / 255.0, 1.0);
+        }`,
+    }),
+  );
+  dome.renderOrder = -10;
+  dome.frustumCulled = false;
+  sky.add(dome);
+
+  {
+    const field = starField(lowPower ? 2600 : 7000, skySpan.x, skySpan.y * 0.8, galaxyAxes, skyRandom);
+    const pos = new Float32Array(field.length * 3);
+    const tint = new Float32Array(field.length * 3);
+    const flux = new Float32Array(field.length);
+    field.forEach((star, i) => {
+      // Bright stars tend to be the near ones, so they drift furthest.
+      const reach = star.flux > 6 ? 30 + skyRandom() * 40 : 45 + skyRandom() * 50;
+      for (let k = 0; k < 3; k++) {
+        pos[i * 3 + k] = star.dir[k] * reach + (k === 2 ? 9.5 : 0);
+        tint[i * 3 + k] = star.rgb[k];
+      }
+      flux[i] = star.flux;
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aTint', new THREE.BufferAttribute(tint, 3));
+    geo.setAttribute('aFlux', new THREE.BufferAttribute(flux, 1));
+    starMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uRatio: { value: ratio }, uDay: skyDay },
+      vertexShader: `
+        attribute vec3 aTint; attribute float aFlux;
+        uniform float uRatio; uniform float uDay;
+        varying vec3 vTint; varying float vCore; varying float vHalf; varying float vHalo;
+        void main() {
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          // Faint stars fade; bright ones grow a little and pick up a halo.
+          vCore = min(1.5, 0.5 + sqrt(aFlux) * 0.13) * uRatio;
+          vHalo = smoothstep(9.0, 45.0, aFlux) * (1.0 - uDay);
+          vHalf = vCore * mix(2.2, 9.0, vHalo);
+          gl_PointSize = vHalf * 2.0;
+          float level = min(1.0, 0.16 * pow(aFlux, 0.66));
+          vTint = mix(aTint * level, vec3(min(0.62, level * 0.8)), uDay);
+        }`,
+      fragmentShader: `
+        uniform float uDay;
+        varying vec3 vTint; varying float vCore; varying float vHalf; varying float vHalo;
+        void main() {
+          float r = length(gl_PointCoord - 0.5) * 2.0 * vHalf;
+          float core = exp(-r * r / (vCore * vCore));
+          float halo = vHalo * 0.20 * exp(-r / (vCore * 1.9)) * smoothstep(vHalf, vHalf * 0.5, r);
+          float ink = smoothstep(vCore + 0.6, vCore - 0.6, r);
+          gl_FragColor = mix(vec4(vTint * (core + halo), 1.0), vec4(0.17, 0.25, 0.40, vTint.r * ink), uDay);
+        }`,
+    });
+    const points = new THREE.Points(geo, starMat);
+    points.renderOrder = -6;
+    points.frustumCulled = false;
+    sky.add(points);
+  }
+
+  // A planet low in the frame, seen from its night side: city lights, and the
+  // sun just past its edge, over by the name. It covers the stars behind it.
+  const planetMap = bake(2048, 1024, SURFACE_MAP, {});
+  planetMap.map.value.wrapS = THREE.RepeatWrapping;
+  const planetMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: {
+      uMap: planetMap.map,
+      uSun: { value: new THREE.Vector3() },
+      uSpin: { value: 0 },
+      uTilt: { value: 0.41 },
+      uPixel: { value: 0.003 },
+      uGlow: { value: 0.3 },
+      uLevel: { value: 0 },
+      uDay: skyDay,
+      uSky: skyColor,
+    },
+    vertexShader: 'varying vec2 vDisc; void main() { vDisc = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: planetShader(true),
+  });
+  const planet = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), planetMat);
+  planet.renderOrder = -5;
+  planet.frustumCulled = false;
+  const planetZ = -14;
+  const planetHome = new THREE.Vector3(0, 0, planetZ);
+  scene.add(planet);
+  /** Wide windows: a corner planet. Tall ones: its horizon, along the bottom. */
+  function placePlanet(width: number, height: number) {
+    const unit = (2 * Math.tan((camera.fov * Math.PI) / 360) * (idleDist() - planetZ)) / height;
+    const wide = width > height;
+    const radius = wide ? Math.min(height * 0.5, width * 0.34) : width * 1.15;
+    const x = wide ? -width / 2 + radius * 0.10 : -width * 0.12;
+    const y = wide ? -height / 2 - radius * 0.02 : -height / 2 - radius + Math.min(height * 0.17, 170);
+    planetHome.set(x * unit, y * unit, planetZ);
+    planet.scale.setScalar(radius * unit);
+    planetMat.uniforms.uPixel.value = 0.8 / (radius * ratio);
+    planetMat.uniforms.uSun.value.set(wide ? 0.55 : 0.3, wide ? 0.38 : 0.42, -0.8).normalize();
+  }
+
   const nebulaTex = (rgb: string) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
@@ -1538,19 +1743,6 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     ctx.fillRect(0, 0, 256, 256);
     return new THREE.CanvasTexture(canvas);
   };
-  for (const [rgb, x, y, z, s] of [
-    ['rgba(70,100,190,0.5)', -18, 8, -22, 38],
-    ['rgba(190,140,60,0.3)', 17, -5, -30, 32],
-    ['rgba(50,150,130,0.26)', 4, 11, -38, 34],
-  ] as const) {
-    const tex = nebulaTex(rgb);
-    if (!tex) continue;
-    const washMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
-    nebulaMats.push(washMat);
-    const wash = new THREE.Mesh(new THREE.PlaneGeometry(s, s * 0.7), washMat);
-    wash.position.set(x, y, z);
-    sky.add(wash);
-  }
   applyTheme();
 
   const depth: Record<string, number> = {
@@ -1577,40 +1769,22 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     tutoring: [0, 0],
     contract: [0, 0],
   };
-  // The hire case leads. The rest stay readable, a step back.
-  const prominence: Record<string, number> = {
-    work: 1,
-    projects: 1,
-    localhost: 1,
-    contract: 0.86,
-    hait: 0.86,
-  };
-  const homeFit: Record<string, number> = {
-    work: 0.84,
-    projects: 0.8,
-    hait: 0.82,
-    localhost: 1,
-    phonecoding: 0.74,
-    d22soso: 0.78,
-    study: 0.9,
-    play: 0.8,
-    tutoring: 0.74,
-    contract: 0.74,
-  };
+  // The hire case leads: its names are brighter.
+  const leads = new Set(['work', 'projects', 'localhost']);
   const floaters: Floater[] = [];
   worlds.forEach((world, i) => {
     const group = buildWorld(world);
-    const homeScale = homeFit[world.id] ?? 1;
     const span = objectSpan(group);
-    group.updateMatrixWorld(true);
     // Measure the mesh itself; the ground shadow is wider and lower than it.
     const bounds = new THREE.Box3().setFromObject(group);
+    // Centre it on its own width, so the name above sits over the middle.
+    const offCentre = (bounds.max.x + bounds.min.x) / 2;
+    for (const part of group.children) part.position.x -= offCentre;
+    bounds.translate(new THREE.Vector3(-offCentre, 0, 0));
     const crownLocal = Number.isFinite(bounds.max.y) ? bounds.max.y : 0.55;
     const footLocal = Number.isFinite(bounds.min.y) ? bounds.min.y : -0.55;
     const halfWLocal = Number.isFinite(bounds.max.x) ? Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x), 0.2) : 0.6;
     groundShadow(group);
-    const deskLabel: [number, number] = [0, crownLocal * homeScale + 0.08];
-    group.scale.setScalar(homeScale);
     const [nx, ny] = nudge[world.id] ?? [0, 0];
     const anchor = new THREE.Vector3(world.position[0] + nx, world.position[1] + ny, depth[world.id] ?? 0);
     group.position.copy(anchor);
@@ -1632,12 +1806,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       dim,
       phase: i * 1.37,
       span,
-      homeScale,
+      homeScale: 1,
       deskHome: anchor.clone(),
-      deskScale: homeScale,
       world,
-      label: deskLabel,
-      deskLabel,
+      label: [0, crownLocal + 0.08],
       crownLocal,
       footLocal,
       halfWLocal,
@@ -1671,8 +1843,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   if (haloTex) {
     for (const floater of floaters) {
       const { mat, sprite } = haloOf(floater.world.accent);
-      sprite.scale.setScalar(floater.span * 2.3);
-      sprite.position.set(0, (floater.crownLocal + floater.footLocal) / 2, -0.4);
+      sprite.scale.setScalar(floater.span * 2.5);
+      // Far enough back that no turned part reaches through it: at -0.4 it cut
+      // across the laptop's leaning screen and washed out half the text.
+      sprite.position.set(0, (floater.crownLocal + floater.footLocal) / 2, -(floater.span * 0.5 + 0.4));
       floater.group.add(sprite);
       floater.halo = mat;
     }
@@ -1706,7 +1880,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       control.style.setProperty('--world-color', world.accent);
       control.setAttribute('aria-controls', 'world-panel');
     }
-    button.className = prominence[world.id] === 1 ? 'world-label is-lead' : 'world-label';
+    button.className = leads.has(world.id) ? 'world-label is-lead' : 'world-label';
     button.innerHTML = `<small>${esc(world.kicker)}</small><strong>${esc(world.name)}</strong>`;
     labelHost.append(button);
     labels.set(world.id, button);
@@ -1836,7 +2010,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     floater.shown = floater.fade;
     for (const { mat, base } of floater.mats) {
       mat.opacity = base * floater.fade;
-      mat.transparent = Boolean(mat.userData.keepTransparent) || mat.opacity < 0.99;
+      mat.transparent = mat.opacity < 0.99;
       mat.depthWrite = floater.fade > 0.9;
     }
     floater.group.visible = floater.fade > 0.01;
@@ -1889,7 +2063,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     panelBodyEl.innerHTML = `
       <h2 id="world-panel-title"><span${story ? ' class="is-story-title"' : ''}>${title}</span></h2>
       <p class="world-meta">${esc(world.place)}</p>
-      ${art ? `<figure class="world-art${storyArt ? ' is-story-art' : ''}${aspect.art?.mark ? ' is-mark' : ''}">${storyArt ? `<a href="${esc(story)}" aria-label="Read more about ${esc(aspect.title)}">${art}</a>` : art}</figure>` : ''}
+      ${art ? `<figure class="world-art${storyArt ? ' is-story-art' : ''}${aspect.art?.mark ? ' is-mark' : ''}${aspect.art?.tile ? ' is-tile' : ''}">${storyArt ? `<a href="${esc(story)}" aria-label="Read more about ${esc(aspect.title)}">${art}</a>` : art}</figure>` : ''}
       <p class="world-line">${esc(aspect.line)}</p>
       ${points.length ? `<ul>${points.map((point) => `<li>${esc(point)}</li>`).join('')}</ul>` : ''}
       ${aspect.links.length ? `<p class="world-links">${aspect.links.map((link) => `<a href="${esc(link.href)}"${ext(link.href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(link.label)}</a>`).join('')}</p>` : ''}`;
@@ -2211,7 +2385,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     // neighbours have room at either side.
     const maxW = half * 2 * (sheet ? 0.58 : 0.5);
     const maxH = tall * (sheet ? 0.8 : 0.84);
-    return Math.min(sheet ? 1.6 : 2.1, maxW / size.wide, maxH / size.tall);
+    // As on the homepage: the same area for every object, whatever its shape.
+    const side = Math.sqrt(maxW * maxH) * (sheet ? 0.76 : 0.68);
+    return Math.min(maxW / size.wide, maxH / size.tall, side / Math.sqrt(size.wide * size.tall));
   }
 
   function nearScale(floater: Floater) {
@@ -2593,20 +2769,23 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   // they get a 5-column grid in the band under the compact header instead.
   const gridOrder = ['work', 'tutoring', 'contract', 'localhost', 'projects', 'hait', 'phonecoding', 'study', 'd22soso', 'play'];
   const phoneOrder = [...gridOrder.filter((id) => labels.has(id)), ...[...labels.keys()].filter((id) => !gridOrder.includes(id))];
+  const heightOf = (floater: Floater) => Math.max(0.2, floater.crownLocal - floater.footLocal);
+  /** One rule for every object, so a phone and a desk carry the same weight: equal
+   *  area on screen, inside a width and a height none may pass. Work leads, a size up. */
+  function homeSize(floater: Floater, maxW: number, maxH: number) {
+    const wide = Math.max(0.2, floater.halfWLocal * 2);
+    const tall = heightOf(floater);
+    const side = maxH * (floater.id === 'work' ? 1.3 : 1.05);
+    return Math.min(maxW / wide, maxH / tall, side / Math.sqrt(wide * tall));
+  }
   function layoutHomes(width: number, height: number) {
     const land = phoneLandscape(width, height);
     const short = shortDesk(width, height);
     deskMode = !land && !short && width > 800 && width > height;
     root.classList.toggle('is-orbit', deskMode);
     if (!focusId && yearFilter !== null && !visibleBox(yearsEl)) setYear(null);
-    if (deskMode) {
-      for (const floater of floaters) {
-        floater.home.copy(floater.deskHome);
-        floater.homeScale = floater.deskScale;
-        floater.label = floater.deskLabel;
-      }
-      return;
-    }
+    // The orbit places and sizes its own worlds, in layoutOrbit and placeOrbit.
+    if (deskMode) return;
     // Spread the last four across two rows rather than leaving one isolated.
     const cols = land || short ? 5 : 3;
     const rootTop = root.getBoundingClientRect().top;
@@ -2648,12 +2827,13 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       label.style.setProperty('--grid-w', `${gridW / cols}px`);
       label.style.setProperty('--grid-h', `${rowH}px`);
       // Align the names and centre each object in the space below its name.
-      const tall = Math.max(0.2, floater.crownLocal - floater.footLocal);
-      const fitH = Math.max(16, rowH - room - 2.5 * gap) * unit;
-      const fitW = (gridW / cols) * 0.72 * unit;
-      floater.homeScale = Math.min(floater.deskScale, fitH / tall, fitW / (floater.halfWLocal * 2)) * (prominence[id] ?? 0.74);
+      const tall = heightOf(floater);
+      const fitH = Math.max(16, rowH - room - 1.5 * gap) * unit;
+      const fitW = (gridW / cols) * 0.8 * unit;
+      floater.homeScale = homeSize(floater, fitW, Math.min(fitH, 150 * unit));
       const objPx = (tall * floater.homeScale) / unit;
-      const crownPx = cellTop + room + (rowH - room - objPx) / 2;
+      // A little above centre, so an object reads with the name over it, not the one below.
+      const crownPx = cellTop + room + (rowH - room - objPx) * 0.4;
       const crownWorld = (1 - (crownPx / height) * 2) * halfH;
       floater.home.set(((px / width) * 2 - 1) * halfW, crownWorld - floater.crownLocal * floater.homeScale, z);
       floater.label = [0, floater.crownLocal * floater.homeScale + 3 * unit];
@@ -2721,25 +2901,21 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     // Sit toward the outer edge of each band: off the top and bottom of the
     // turn the ellipse dips back toward the intro's corners.
     const topMid = introTop - topBand * 0.58;
-    const bottomMid = introBottom + bottomBand * 0.56;
+    const bottomMid = introBottom + bottomBand * 0.53;
     let widest = 0;
     for (const floater of floaters) {
-      const tall = Math.max(0.2, floater.crownLocal - floater.footLocal);
-      const wide = Math.max(0.2, floater.halfWLocal * 2);
       // Far at the top of the turn, near at the bottom: perspective shrinks and grows them.
       const far = orbitDist / (orbitDist + floater.ringZ);
       const near = orbitDist / (orbitDist - floater.ringZ);
-      floater.homeScale = Math.min(
-        floater.deskScale * 1.5,
-        (topBand * 0.68 * unit) / (tall * far),
-        (bottomBand * 0.64 * unit) / (tall * near),
-        (Math.min(260, width * 0.168) * unit) / wide,
-      ) * (prominence[floater.id] ?? 0.74);
+      // Narrow windows cap the height too, or the ring crowds the intro's buttons at its corners.
+      const capH = Math.min((topBand * 0.72) / far, (bottomBand * 0.68) / near, width * 0.064, 160);
+      const capW = Math.min(300, width * 0.16) / near;
+      floater.homeScale = homeSize(floater, capW * unit, capH * unit);
       floater.label = [0, floater.crownLocal * floater.homeScale + 0.08];
       widest = Math.max(widest, (floater.halfWLocal * floater.homeScale) / unit);
     }
     // The widest world still clears the window edge at the side of the turn.
-    const rx = Math.max(220, Math.min(width * 0.37, width / 2 - widest - 28));
+    const rx = Math.max(220, Math.min(width * 0.385, width / 2 - widest - 28));
     orbitGeo = { cx: width / 2, cy: (topMid + bottomMid) / 2, rx, ry: (bottomMid - topMid) / 2, unit };
     // Offset behind the farthest models and compensate for perspective.
     const trackUnit = unit * (orbitDist + 3) / orbitDist;
@@ -2805,7 +2981,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
+    if (starMat) starMat.uniforms.uRatio.value = ratio;
     layoutHomes(width, height);
+    placePlanet(width, height);
     fitDeskFrame();
     layoutOrbit();
     placeOrbit();
@@ -3059,7 +3237,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     const drivingGrid = !deskMode && !focusId && ((drag && drag.moved >= 5) || gesturing);
     if (!drivingGrid) swipe += (0 - swipe) * ease(0.14);
     if (sunGlow) {
-      const want = isLight ? 0 : (focusId ? 0.06 : 0.15) * introK;
+      const want = isLight ? 0 : (focusId ? 0.02 : 0.05) * introK;
       sunGlow.mat.opacity += (want - sunGlow.mat.opacity) * ease(0.08);
     }
     targetDist = (focusId ? inspectDist() : idleDist()) + (focusId ? 0 : (1 - introK) * 2.8) - dive;
@@ -3079,6 +3257,19 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     const skyZ = focusId ? 2.6 : -(1 - introK) * 9;
     sky.position.z += (skyZ - sky.position.z) * ease(0.05);
     if (!reduced) sky.rotation.z = Math.sin(t * 0.021) * 0.05;
+    bakeNext();
+    for (const { strip, done } of bakes) {
+      if (strip === bakeStrips) done.value += (1 - done.value) * ease(0.05);
+    }
+    // Nearer than the stars, so it shifts more slowly than they sweep by.
+    planet.position.set(
+      planetHome.x + yaw * 2.4 + (focusId ? -0.6 : 0),
+      planetHome.y - pitch * 2 - (1 - introK) * 1.6,
+      planetZ,
+    );
+    planetMat.uniforms.uSpin.value = 3.6 - t * 0.006;
+    const planetLevel = planetMap.done.value * introK;
+    planetMat.uniforms.uLevel.value += (planetLevel - planetMat.uniforms.uLevel.value) * ease(0.1);
     const held = focusId ? stagePos() : null;
     if (held) {
       measureBand();
@@ -3120,7 +3311,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
           if (!focusId) {
             for (const { mat, base } of floater.mats) {
               mat.opacity = base;
-              mat.transparent = Boolean(mat.userData.keepTransparent) || base < 0.99;
+              mat.transparent = base < 0.99;
               mat.depthWrite = true;
             }
           }
@@ -3171,12 +3362,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       }
       const restY = (floater.group.userData.restY as number | undefined) ?? 0;
       const restZ = (floater.group.userData.restZ as number | undefined) ?? 0;
-      if (inspecting && floater.group.userData.faceCam) {
-        const dx = camera.position.x - floater.group.position.x;
-        const dz = camera.position.z - floater.group.position.z;
-        floater.group.rotation.y = Math.atan2(dx, dz) + swing;
-        floater.group.rotation.z = 0;
-      } else if (inspecting) {
+      if (inspecting) {
         floater.group.rotation.y = restY + Math.sin(t * 0.45) * 0.07 + swing;
         floater.group.rotation.z = restZ;
       } else {
@@ -3185,7 +3371,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       }
       if (floater.halo) {
         const off = yearFilter !== null && !activeIn(floater.world.when, yearFilter);
-        const level = inspecting ? 0.35 : focusId ? 0.2 * floater.fade : hovering ? 0.65 : off ? 0.03 : 0.19;
+        const level = inspecting ? 0.35 : focusId ? 0.2 * floater.fade : hovering ? 0.5 : off ? 0.02 : 0.07;
         const want = isLight ? 0 : level * k;
         floater.halo.opacity += (want - floater.halo.opacity) * ease(0.1);
       }
@@ -3205,7 +3391,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
         card.rotation.z = base + Math.sin(t * 0.9 + i) * 0.05 * drift;
       });
       const lid = floater.group.userData.lid as THREE.Object3D | undefined;
-      if (lid) lid.rotation.x = -0.55 + Math.sin(t * 0.5 + floater.phase) * 0.04 * drift;
+      if (lid) lid.rotation.x = LID_OPEN + Math.sin(t * 0.5 + floater.phase) * 0.04 * drift;
       const run = floater.group.userData.animate as Animate | undefined;
       if (run && !paused && floater.group.visible) run(t, Math.min(0.1, dtk / 60), hovering || inspecting);
     }
@@ -3226,6 +3412,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     ratio = Math.max(1, ratio - 0.25);
     renderer.setPixelRatio(ratio);
     renderer.setSize(root.clientWidth || 1, root.clientHeight || 1, false);
+    if (starMat) starMat.uniforms.uRatio.value = ratio;
   }
   function tick(now: number) {
     if (!running || document.hidden || finder.open) return;
@@ -3275,6 +3462,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
         }
       }
     });
+    for (const { target } of bakes) target.dispose();
     for (const tex of texCache.values()) tex.dispose();
     texCache.clear();
     renderer.dispose();

@@ -16,7 +16,7 @@ const preloadGalaxy = () => ({
         logger.warn('3D float chunk not found; homepage ships without the preload.');
         return;
       }
-      const optional = [/^preload-helper\..+\.js$/, /^three\..+\.js$/]
+      const optional = [/^preload-helper\..+\.js$/, /^three\..+\.js$/, /^sky-shaders\..+\.js$/]
         .map((pattern) => files.find((file) => pattern.test(file)))
         .filter(Boolean);
       const urls = JSON.stringify([...optional, floatChunk].map((chunk) => `/_astro/${chunk}`));

@@ -43,7 +43,7 @@ const moreLine = (role: (typeof roles)[number]) => {
                 {role.location && <p class="when">{role.location}</p>}
               </div>
               <div>
-                <h3>{role.title}</h3>
+                <h2>{role.title}</h2>
                 <p class="company">{role.company}</p>
                 <p class="role-note">{role.scan}</p>
                 {isCaseStudy(role.id) && (

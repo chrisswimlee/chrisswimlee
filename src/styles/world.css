@@ -53,9 +53,18 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
   transition: opacity 380ms ease;
 }
 
+/* Open space behind the name, so the words never sit on the bright band. */
+html:not([data-theme='light']) .world-intro::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -12% -34%;
+  background: radial-gradient(closest-side, rgba(2, 3, 8, 0.72), rgba(2, 3, 8, 0.5) 48%, transparent);
+}
+
 .world-intro .kicker {
   text-align: center;
-  font-size: clamp(0.62rem, 0.9vw, 0.73rem);
+  font-size: 0.78rem;
   letter-spacing: 0.09em;
   color: var(--ink);
   text-wrap: balance;
@@ -103,12 +112,22 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
   inset: -10px -4px;
 }
 
+/* A pocket of dark sky behind each name, for when it crosses the planet's bright edge. */
+html:not([data-theme='light']) .world-label::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -0.45rem -0.9rem;
+  background: radial-gradient(closest-side, rgba(2, 3, 8, 0.52), rgba(2, 3, 8, 0.34) 55%, transparent);
+  pointer-events: none;
+}
+
 .world-label[hidden] {
   display: none;
 }
 
 .world-label small {
-  font: 500 0.64rem/1 var(--mono);
+  font: 500 0.75rem/1 var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--accent);
@@ -190,7 +209,7 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
   padding: 0.12rem 0.35rem;
   border: 1px solid var(--line-strong);
   border-radius: 5px;
-  font: 500 0.7rem var(--mono);
+  font: 500 0.75rem var(--mono);
   color: var(--muted);
 }
 
@@ -236,7 +255,7 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
 }
 
 @media (max-width: 380px) {
-  .world-intro-hint { gap: 0.4rem; font-size: 0.72rem; }
+  .world-intro-hint { gap: 0.4rem; font-size: var(--label); }
   .world-intro-hint .world-find { padding-inline: 0.65rem; }
 }
 
@@ -341,8 +360,8 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
 
 .world-proof li {
   max-width: 8rem;
-  color: var(--muted);
-  font: 500 0.72rem/1.25 var(--sans);
+  color: color-mix(in srgb, var(--ink) 35%, var(--muted));
+  font: 500 var(--label)/1.25 var(--sans);
   text-wrap: balance;
 }
 
@@ -488,7 +507,7 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
 }
 
 .world-kicker {
-  font: 500 0.72rem/1.2 var(--mono);
+  font: 500 var(--label)/1.2 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--tint);
@@ -505,7 +524,7 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
 
 .world-meta {
   margin-top: 0.4rem;
-  font: 500 0.72rem/1.3 var(--mono);
+  font: 500 var(--label)/1.3 var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -517,13 +536,12 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
 
 .world-art img {
   display: block;
-  width: 100%;
+  /* As wide as the picture is at this height, so no empty block shows beside it. */
+  width: auto;
+  max-width: 100%;
   max-height: 11rem;
   height: auto;
-  object-fit: contain;
-  object-position: left top;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--bg) 70%, #000);
 }
 
 .world-art.is-mark img {
@@ -532,6 +550,14 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
   max-height: 2.6rem;
   padding: 0.35rem 0.5rem;
   background: #fff;
+}
+
+/* A square logo on its own colour: shown whole and big enough to read. */
+.world-art.is-tile img {
+  width: 4.25rem;
+  max-height: none;
+  padding: 0;
+  border-radius: 8px;
 }
 
 .world-line {
@@ -589,7 +615,7 @@ html[data-theme='light'] .world :is(.world-panel, .world-peek, [data-go]) {
 .world-step {
   padding: 0.65rem 0.9rem;
   border-top: 1px solid var(--line);
-  font: 500 0.72rem/1 var(--mono);
+  font: 500 var(--label)/1 var(--mono);
   letter-spacing: 0.08em;
   white-space: nowrap;
   color: var(--muted);
@@ -725,6 +751,11 @@ html.world-flat .world-archive {
     margin-top: 0.6rem;
   }
 
+  .world-intro .kicker {
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+  }
+
   .world-intro-lede {
     font-size: 0.92rem;
   }
@@ -735,7 +766,7 @@ html.world-flat .world-archive {
 
   .world-proof li {
     flex: 1 1 0;
-    font-size: 0.66rem;
+    font-size: 0.75rem;
   }
 
   .world-proof strong {
@@ -808,7 +839,7 @@ html.world-flat .world-archive {
     align-self: end;
     margin: 0;
     text-align: left;
-    font-size: 0.62rem;
+    font-size: 0.75rem;
     line-height: 1.45;
   }
 
@@ -1046,7 +1077,7 @@ html[data-theme='light'] .world-label {
   margin-right: 0.2rem;
   padding: 0 0.45rem 0 0.75rem;
   border-right: 1px solid var(--line);
-  font: 500 0.68rem/1 var(--mono);
+  font: 500 0.75rem/1 var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1226,7 +1257,7 @@ html[data-theme='light'] .world-label {
   .world-intro-actions .btn {
     justify-content: center;
     padding: 0.4rem 0.75rem;
-    font-size: 0.66rem;
+    font-size: 0.75rem;
     white-space: nowrap;
   }
 
