@@ -540,9 +540,9 @@ export const roles: Role[] = [
   {
     id: 'hait',
     company: 'HAIT',
-    title: 'College Professor',
-    dates: '2026 — present',
-    location: 'Chiang Rai, remote',
+    title: 'Head of IT and Assistant Professor',
+    dates: 'Jul 2026 — present',
+    location: 'Chiang Rai, Thailand',
     note: 'IT systems and AI curriculum',
     scan: 'IT, the public site, and the first AI class.',
     bullets: [
