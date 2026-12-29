@@ -70,7 +70,7 @@ html:not([data-theme='light']) :is(body:not(.is-world) :is(main, .footer), body.
     0 0 9px var(--bg);
 }
 
-html:not([data-theme='light']) body :is(h1, h2, .btn, .cmd-copy, .missing-code) {
+html:not([data-theme='light']) body :is(h1, h2, .btn, .cmd-copy) {
   text-shadow: none;
 }
 

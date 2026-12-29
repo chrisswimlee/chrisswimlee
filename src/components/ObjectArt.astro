@@ -1,0 +1,23 @@
+---
+/** One of the galaxy's 3D objects, rendered to a still for the inner pages. Decorative. */
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/objects/*.webp', { eager: true });
+
+interface Props {
+  name: string;
+  /** Widest it is shown, in CSS pixels. */
+  width: number;
+  eager?: boolean;
+}
+
+const { name, width, eager = false } = Astro.props;
+const src = files[`../assets/objects/${name}.webp`]?.default;
+if (!src) throw new Error(`No object art named ${name}`);
+const w = Math.min(width, src.width);
+---
+
+<div class="object-art" aria-hidden="true">
+  <Image src={src} alt="" width={w} densities={[1, 2]} format="webp" quality={86} loading={eager ? 'eager' : 'lazy'} />
+</div>

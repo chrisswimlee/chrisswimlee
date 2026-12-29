@@ -1,15 +1,17 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import ObjectArt from '../components/ObjectArt.astro';
 import { isCaseStudy, roles, site, storyPath } from '../data/site';
 
-// Two highlights per job up front; the rest open with the writeups.
+// Two highlights per job up front; the rest open with the write-ups.
 const SHOWN = 2;
+const art: Record<string, string> = { hait: 'classroom', stealth: 'futures', goldman: 'accounts', onedave: 'inventory' };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const moreLine = (role: (typeof roles)[number]) => {
   const extra = role.bullets.length - SHOWN;
   const parts = [];
   if (extra > 0) parts.push(plural(extra, 'more highlight'));
-  parts.push(plural(role.projects.length, 'writeup'));
+  parts.push(plural(role.projects.length, 'write-up'));
   return parts.join(' · ');
 };
 ---
@@ -25,9 +27,9 @@ const moreLine = (role: (typeof roles)[number]) => {
         <h1>Experience</h1>
       </div>
       <div class="resume-meta">
-        <p>Four jobs, two highlights each. Open More for the rest and the writeups.</p>
+        <p>Four jobs, two highlights each. Open More for the rest and the write-ups.</p>
         <div class="hero-actions">
-          <a class="btn" href="/#work">Back to site</a>
+          <a class="btn" href="/">Back to site</a>
           <a class="btn" href="/resume/">Resume</a>
         </div>
       </div>
@@ -51,6 +53,7 @@ const moreLine = (role: (typeof roles)[number]) => {
                 )}
               </div>
             </div>
+            {art[role.id] && <ObjectArt name={art[role.id]} width={250} />}
             <ul class="role-highlights">
               {role.bullets.slice(0, SHOWN).map((bullet) => (
                 <li>{bullet}</li>

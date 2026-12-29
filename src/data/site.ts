@@ -3,6 +3,7 @@ import chrisPhoto from '../assets/chris.jpg';
 import connectingCaptionsShot from '../assets/work/connectingCaptions.jpg';
 import d22sosoShot from '../assets/work/d22soso.jpg';
 import deskbreakShot from '../assets/work/deskbreak.jpg';
+import deskbreakPopup from '../assets/work/deskbreak-popup.jpg';
 import haiteduShot from '../assets/work/haitedu.jpg';
 import localHostShot from '../assets/work/local-host.jpg';
 import localHostSiteShot from '../assets/work/local-host-site.jpg';
@@ -51,7 +52,7 @@ export const commercialMail = `mailto:support@local-host.ai?subject=${encodeURIC
 )}`;
 
 export const hero = {
-  kicker: 'AI and data systems · Ex‑Goldman Sachs · NYC',
+  kicker: 'CEO of local‑host.ai\nHead of IT and Assistant Professor\nEx‑Goldman Sachs · NYC',
   lede: 'I build real-time data systems and local AI that stays on the machine.',
   constraints: [
     'At Goldman, one reporting path that developers, traders, and lawyers all signed off on.',
@@ -74,16 +75,16 @@ export const hire = {
   title: 'Hire me',
   kicker: 'Open to AI roles · US',
   role: 'Software engineer for AI and data systems.',
-  lede: 'Three years at Goldman Sachs, then founding CTO of a fintech. Now I build local AI tools and teach a college AI course.',
+  lede: 'Three years at Goldman Sachs, then founding CTO of a funded trading startup. Now I’m head of IT and assistant professor at HAIT, a new AI institute in Thailand.',
   // Single source for the proof stats on the hiring page.
   proof: [
     { value: '80%', label: 'less processing time on a 10,000-account system', source: 'Goldman Sachs', href: '/work/goldman/' },
     { value: '<100ms', label: 'from market feed to order book', source: 'Founding CTO', href: '/work/stealth/' },
-    { value: '90%', label: 'less morning analysis with a daily pre-market brief', source: 'Founding CTO', href: '/work/stealth/' },
+    { value: '90%', label: 'less manual analysis with a daily pre-market brief', source: 'Founding CTO', href: '/work/stealth/' },
     { value: '50+', label: 'internal teams on my Kafka and REST pipelines', source: 'Goldman Sachs', href: '/work/goldman/' },
   ],
   recordNote: 'What each job was really about. The longer versions are under Experience.',
-  workNote: 'Things I built and shipped on my own, with the source.',
+  workNote: 'Things I built and shipped on my own. The source is linked where it’s public.',
   contactHeading: 'Hiring for AI or data systems?',
   contactLede: 'Send me the role and the team. I reply within a day, and I can talk through any project here in depth.',
 };
@@ -102,16 +103,16 @@ export const technicalAchievements: TechnicalAchievement[] = [
   {
     id: 'hait',
     place: 'HAIT',
-    when: '2026 — present',
+    when: 'Jul 2026 — present',
     claim: 'Wrote and taught the school’s first AI course, and ran its IT.',
     proof: 'I wrote the curriculum, checked the lab machines, and taught the first cohort. I also set up OpenClaw and OpenAgent for students and staff, and handle the school’s hosting and security.',
   },
   {
     id: 'stealth',
-    place: 'Stealth fintech',
+    place: 'Stealth startup (funded)',
     when: 'Sep 2025 — Aug 2026',
     claim: 'Took a Kraken futures engine from nothing to live orders.',
-    proof: 'As founding CTO I built it on Python and Kafka, with under 100ms from feed to book. The models retrain through the day, and a morning brief cut the desk’s analysis work by about 90%.',
+    proof: 'As founding CTO I built it on Python, Kafka, and Spring Boot, with under 100ms from feed to book. The models retrain through the day, and a pre-market brief cut manual analysis by 90%.',
   },
   {
     id: 'goldman',
@@ -231,7 +232,7 @@ export const projects: Project[] = [
     links: [{ label: 'GitHub', href: 'https://github.com/chrisswimlee/deskbreak' }],
     story: {
       stack: ['macOS', 'Menu bar', 'MIT'],
-      shots: [{ image: deskbreakShot, alt: 'DeskBreak on GitHub.' }],
+      shots: [{ image: deskbreakPopup, alt: 'The DeskBreak pop-up: a small character under the words “Hey… take a little stretch!”, with Okay and 5 more min buttons.' }],
       brief: {
         problem: 'Working at a desk, it’s easy to sit for hours without noticing.',
         constraint:
@@ -419,7 +420,7 @@ export const connectingCaptions = {
     'A one-time language pack download when the two languages differ.',
   ],
   open: [
-    'Download the latest zip and drag Connecting Captions into Applications.',
+    'Download the latest zip, unzip it, and drag Connecting Captions into Applications.',
     'The zip is notarized, so it should open without an extra security prompt.',
     'Open Theater, allow the microphone, and press Listen.',
   ],
@@ -546,10 +547,10 @@ export const roles: Role[] = [
     note: 'IT systems and AI curriculum',
     scan: 'IT, the public site, and the first AI class.',
     bullets: [
-      'Run hosting and security for the school.',
-      'Rebuilt the public site and the PHP underneath it.',
-      'Wrote the school’s first AI curriculum and taught the first cohort.',
-      'Set up OpenClaw and OpenAgent workflows, and started a data-recollection project with a collaborator at Korea University.',
+      'Stood up AWS hosting, security, accounts, and the campus systems before the building opened.',
+      'Rebuilt haitedu.com and shipped the public chatbot prospective students use.',
+      'Set up self-hosted assistants for staff workflows, and wrote and taught the first AI course.',
+      'Started a data-recollection project with a collaborator at Korea University.',
     ],
     projects: [
       {
@@ -620,51 +621,51 @@ export const roles: Role[] = [
   },
   {
     id: 'stealth',
-    company: 'Stealth fintech',
+    company: 'Stealth startup (funded)',
     title: 'Founding CTO',
     dates: 'Sep 2025 — Aug 2026',
-    location: 'New York',
+    location: 'New York, NY',
     note: 'Kraken futures engine',
     scan: 'Kraken futures, ingest under 100ms.',
     bullets: [
-      'Built a trading engine on Kraken crypto futures in Python and Kafka, with under 100ms from feed to book.',
+      'Built a trading engine on Kraken crypto futures in Python, Kafka, and Spring Boot, with under 100ms from the feed to the book.',
       'Wrote agents that check portfolios against the SQL ledger.',
-      'Owned the models: PyTorch time-series models that retrain around the clock, news processors that catch sudden moves, and a daily pre-market brief that cut morning analysis by 90%.',
+      'Owned the models: PyTorch time-series models that retrain through the day, news processors that catch sudden moves, and a daily pre-market brief that cut manual analysis by 90%.',
     ],
     figures: [
       { value: '<100ms', label: 'from the Kraken feed to the order book' },
-      { value: '90%', label: 'less morning analysis with the pre-market brief' },
+      { value: '90%', label: 'less manual analysis with the pre-market brief' },
     ],
     projects: [
       {
         id: 'stealth-ingest',
         title: 'Kraken futures ingestion',
-        oneLiner: 'Python and Kafka on the Kraken feed, under 100ms.',
-        stack: ['Python', 'Kafka'],
+        oneLiner: 'Python, Kafka, and Spring Boot on the Kraken feed, under 100ms.',
+        stack: ['Python', 'Kafka', 'Spring Boot'],
         points: [
-          'Millions of ticks, under 100ms end to end.',
-          'Python and Kafka on the official feed.',
+          'Millions of ticks a day, under 100ms end to end.',
+          'Python, Kafka, and Spring Boot on the official feed.',
         ],
         brief: {
           problem: 'They needed a live feed going into the trading book.',
           constraint: 'Kraken crypto futures, and under 100ms.',
-          decision: 'Python and Kafka on the official feed, with agents on top of the book.',
+          decision: 'Python, Kafka, and Spring Boot on the official feed, with agents on top of the book.',
           outcome: 'Ticks come in and orders go out.',
         },
       },
       {
         id: 'stealth-forecast',
         title: 'Forecasting and retraining',
-        oneLiner: 'PyTorch models that retrain around the clock.',
+        oneLiner: 'PyTorch models that retrain through the day.',
         stack: ['PyTorch'],
         points: [
           'Time-series models for live signals and backtests.',
-          'A retraining job that runs all day, plus local training on a Mac.',
+          'A retraining job that runs through the day, plus local training on a Mac.',
         ],
         brief: {
           problem: 'They wanted signals that kept up with the market.',
           constraint: 'Training had to continue throughout the day.',
-          decision: 'PyTorch time-series models that retrain all day.',
+          decision: 'PyTorch time-series models that retrain through the day.',
           outcome: 'Live signals and backtests, with models that retrain on their own.',
         },
       },
@@ -686,11 +687,11 @@ export const roles: Role[] = [
       {
         id: 'stealth-agents',
         title: 'Portfolio audit and pre-market brief',
-        oneLiner: 'Agents on the SQL ledger, and a morning brief that cut the desk’s analysis work by about 90%.',
+        oneLiner: 'Agents on the SQL ledger, and a pre-market brief that cut manual analysis by 90%.',
         stack: ['Python', 'SQL', 'LLMs'],
         points: [
           'Agents that query the SQL and check portfolios.',
-          'A daily pre-market brief that cut the morning analysis by 90%.',
+          'A daily pre-market brief that cut manual analysis by 90%.',
         ],
         brief: {
           problem: 'The morning portfolio check was all manual SQL.',
@@ -704,17 +705,17 @@ export const roles: Role[] = [
   {
     id: 'goldman',
     company: 'Goldman Sachs',
-    title: 'Full Stack Engineer',
+    title: 'Full Stack Software Developer',
     dates: 'May 2022 — Jul 2025',
-    location: 'New York',
-    note: 'Forward deployment and automation',
+    location: 'New York, NY',
+    note: 'Client-servicing technology',
     scan: '80% faster processing, embedded with the team, 50+ internal teams.',
     bullets: [
       'Embedded engineer between developers, traders, and lawyers, building one reporting path so the numbers stayed auditable and compliant.',
       'Designed and shipped a beneficiary management system for 10,000+ client accounts and cut data processing time by 80%.',
       'Scaled Java and Kafka pipelines and REST APIs used by 50+ internal teams, cutting data-access latency by 15%.',
       'Built a Selenium and TestNG suite that raised test accuracy 22% across hundreds of financial and compliance scenarios.',
-      'Kept supporting the trading, compliance, and market-data APIs after they shipped.',
+      'On the trading, compliance, and market-data APIs, restored a post-deploy outage in 30 minutes and cut tickets 25%.',
     ],
     figures: [
       { value: '80%', label: 'less data processing time' },
@@ -728,7 +729,7 @@ export const roles: Role[] = [
         id: 'gs-beneficiary',
         title: 'Beneficiary management',
         oneLiner: '10,000+ accounts, with processing time down 80%.',
-        stack: ['Java', 'Kafka'],
+        stack: ['Java', 'Spring Boot', 'Docker'],
         points: [
           'Designed and shipped the beneficiary system behind 10,000+ client accounts.',
           'Cut data processing time by 80%, and stayed on it after launch.',
@@ -736,7 +737,7 @@ export const roles: Role[] = [
         brief: {
           problem: 'More than 10,000 accounts needed a beneficiary system that people could actually use.',
           constraint: 'Compliance requirements, and more than 50 teams reading the same data.',
-          decision: 'Java and Kafka, with a REST API for accounts.',
+          decision: 'Java, Spring Boot, and Docker, with a REST API for accounts.',
           outcome: 'Processing time dropped 80%.',
         },
       },
@@ -753,7 +754,7 @@ export const roles: Role[] = [
           problem: 'Internal teams needed to share account data over an API.',
           constraint: 'More than 50 teams depended on it, so the APIs had to stay up.',
           decision: 'The same Java and Kafka pipelines, exposed over REST at /v1/accounts.',
-          outcome: 'Access latency dropped about 15%.',
+          outcome: 'Access latency dropped 15%.',
         },
       },
       {
@@ -798,7 +799,7 @@ export const roles: Role[] = [
     note: 'Curtis, defense, and email systems',
     scan: 'Curtis inventory, defense apps, email 70% faster.',
     bullets: [
-      'Built inventory pipelines and frontends for Curtis, a government nuclear pipeline contractor.',
+      'Built inventory pipelines and frontends for Curtis, a government nuclear contractor.',
       'Led a system-wide upgrade that cut email-server response time by 70%.',
       'Built and maintained secure National Defense web applications.',
     ],

@@ -1,10 +1,11 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import ObjectArt from '../components/ObjectArt.astro';
 ---
 
 <Layout title="Not found — Chris Swim Lee" description="This page is not on chrisswimlee.com." noindex>
   <main id="main" class="wrap missing">
-    <p class="missing-code" aria-hidden="true">404</p>
+    <ObjectArt name="robot" width={340} eager />
     <p class="kicker">404 · Off the map</p>
     <h1 class="missing-title">This page drifted <em>off</em>.</h1>
     <p class="missing-copy">That address isn’t in the galaxy. Head back, or email me if you think it should be.</p>

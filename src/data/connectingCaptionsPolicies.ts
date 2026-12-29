@@ -2,7 +2,7 @@
 export const policyUpdated = "26 October 2026";
 export const policyOrder = ["terms", "privacy", "refunds"] as const;
 export const policyLabels: Record<string, string> = {"terms": "Terms", "privacy": "Privacy", "refunds": "Refunds"};
-export const connectingCaptionsPolicies: Record<string, { title: string; description: string; lead: string; sections: { heading: string; html: string }[] }> = {
+export const connectingCaptionsPolicies: Record<string, { title: string; description: string; lead: string; updated?: string; sections: { heading: string; html: string }[] }> = {
   "terms": {
     "title": "Terms of service",
     "description": "Terms for buying and using Connecting Captions, the direct Mac download and the work license.",
@@ -48,6 +48,7 @@ export const connectingCaptionsPolicies: Record<string, { title: string; descrip
   },
   "privacy": {
     "title": "Privacy policy",
+    "updated": "28 December 2026",
     "description": "What Connecting Captions, its websites and its checkout collect, and why.",
     "lead": "Connecting Captions is built to keep your voice on your Mac. This page explains the little data that does move, and who handles it. It is run by Suyoung Lee (Chris Swim Lee), publishing as Local Host AI. Contact: <a href=\"mailto:support@local-host.ai\">support@local-host.ai</a>.",
     "sections": [
@@ -69,7 +70,7 @@ export const connectingCaptionsPolicies: Record<string, { title: string; descrip
       },
       {
         "heading": "Websites",
-        "html": "<ul class=\"points resume-list\"><li>local-host.ai and chrisswimlee.com are hosted on GitHub Pages. GitHub keeps standard server logs, including IP addresses.</li><li>There are no analytics or advertising cookies.</li><li>chrisswimlee.com loads fonts from Google Fonts, so Google sees your IP address.</li><li>Opening the checkout loads Paddle&#x27;s script, which can set cookies needed for payment and fraud checks.</li></ul>"
+        "html": "<ul class=\"points resume-list\"><li>local-host.ai and chrisswimlee.com are hosted on GitHub Pages. GitHub keeps standard server logs, including IP addresses.</li><li>There are no analytics or advertising cookies.</li><li>chrisswimlee.com loads fonts from Google Fonts, so Google sees your IP address.</li><li>The booking page on chrisswimlee.com embeds Google Calendar. Opening it connects you to Google, which can set cookies, and if you book a call, Google handles the name, email and time you enter and shares them with us. <a href=\"https://policies.google.com/privacy\" target=\"_blank\" rel=\"noopener noreferrer\">Google&#x27;s privacy policy</a> applies.</li><li>Opening the checkout loads Paddle&#x27;s script, which can set cookies needed for payment and fraud checks.</li></ul>"
       },
       {
         "heading": "How long we keep it",

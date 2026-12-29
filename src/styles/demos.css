@@ -109,7 +109,7 @@
   animation: cc-caret 0.9s steps(1) infinite;
 }
 .cc-line.is-done:not(:last-child) {
-  opacity: 0.55;
+  opacity: 0.72;
 }
 .cc-line.is-wait {
   display: none;
@@ -248,7 +248,7 @@
 .lat-be {
   padding: 0.6rem 0.85rem;
   transition: border-color 0.25s, background 0.25s, opacity 0.25s, transform 0.35s var(--ease-buoy);
-  opacity: 0.5;
+  opacity: 0.72;
 }
 .lat-be span {
   font: 500 0.95rem var(--sans);
@@ -316,5 +316,14 @@
   }
   .lat-be {
     transition: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .cc-pill > span:not(.cc-dot) {
+    white-space: nowrap;
+  }
+  .cc-where {
+    display: none;
   }
 }

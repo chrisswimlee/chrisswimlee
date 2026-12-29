@@ -35,8 +35,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #3fb27f;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #3fb27f 22%, transparent);
+  background: var(--live);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 22%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -45,7 +45,7 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: #3fb27f;
+    background: var(--live);
     animation: hire-ping 2.4s var(--ease-buoy) infinite;
   }
 }

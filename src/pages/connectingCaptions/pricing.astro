@@ -1,4 +1,6 @@
 ---
+import { getImage } from 'astro:assets';
+import languagesShot from '../../assets/work/connectingCaptions-languages.jpg';
 import Layout from '../../layouts/Layout.astro';
 import { captionsPricing, commercialLicense, connectingCaptions, releaseDownload } from '../../data/site';
 
@@ -71,11 +73,17 @@ const questions = [
     a: `The direct download is ${money(P.personal.launch)} during launch week. After that it is ${money(P.personal.regular)}.`,
   },
 ];
+
+const share = await getImage({ src: languagesShot, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 78 });
 ---
 
 <Layout
   title={`Pricing — ${connectingCaptions.title}`}
   description="Connecting Captions pricing: the App Store app for iPhone, iPad and Mac, the direct Mac download with a 14-day trial, and the work license."
+  image={share.src}
+  imageAlt="Theater Home: English to Korean, on this Mac."
+  imageWidth={share.attributes.width}
+  imageHeight={share.attributes.height}
 >
   <main id="main" class="resume-page wrap">
     <div class="resume-top">
@@ -194,7 +202,7 @@ const questions = [
             {rows.map((row) =>
               row.group ? (
                 <tr class="cc-group">
-                  <th scope="rowgroup" colspan="5">{row.group}</th>
+                  <th scope="rowgroup" colspan="5"><span>{row.group}</span></th>
                 </tr>
               ) : (
                 <tr>
@@ -337,7 +345,7 @@ const questions = [
   }
 
   .cc-featured {
-    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    border-color: color-mix(in srgb, var(--warm) 55%, transparent);
   }
 
   .cc-head {
@@ -366,7 +374,7 @@ const questions = [
   }
 
   .cc-status.is-now {
-    color: var(--accent);
+    color: var(--live);
   }
 
   .cc-status.is-now::before {
@@ -526,6 +534,38 @@ const questions = [
     text-align: center;
   }
 
+  .cc-group th span {
+    position: sticky;
+    left: 0.8rem;
+  }
+
+  /* Phones swipe the table sideways; the row names stay put. */
+  @media (max-width: 860px) {
+    .cc-table {
+      min-width: 700px;
+    }
+
+    .cc-table tbody tr:not(.cc-group) th,
+    .cc-table thead th:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      width: 8.2rem;
+      padding-inline: 0.8rem 0.6rem;
+      background: var(--surface);
+      box-shadow:
+        1px 0 0 var(--line-strong),
+        10px 0 18px -10px rgba(0, 0, 0, 0.55);
+    }
+
+    :global(html[data-theme='light']) .cc-table tbody tr:not(.cc-group) th,
+    :global(html[data-theme='light']) .cc-table thead th:first-child {
+      box-shadow:
+        1px 0 0 var(--line-strong),
+        10px 0 16px -10px rgba(28, 36, 46, 0.18);
+    }
+  }
+
   .cc-table tbody tr:last-child th,
   .cc-table tbody tr:last-child td {
     border-bottom: 0;
@@ -537,15 +577,15 @@ const questions = [
     font-size: var(--label);
     letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: var(--accent);
+    color: var(--cobalt);
   }
 
   .cc-hl {
-    background: var(--accent-dim);
+    background: var(--warm-dim);
   }
 
   .cc-yes {
-    color: var(--accent);
+    color: var(--warm);
     font-weight: 500;
   }
 
@@ -589,7 +629,7 @@ const questions = [
   }
 
   .cc-stepper button:hover {
-    background: var(--accent-dim);
+    background: var(--warm-dim);
   }
 
   .cc-stepper input {
@@ -623,7 +663,7 @@ const questions = [
     width: 18px;
     height: 18px;
     margin: 0.2rem 0 0;
-    accent-color: var(--accent);
+    accent-color: var(--warm);
   }
 
   .cc-check small {

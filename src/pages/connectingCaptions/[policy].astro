@@ -23,7 +23,7 @@ const page = connectingCaptionsPolicies[policy];
       </div>
       <div class="resume-meta">
         <p set:html={page.lead} />
-        <p>Last updated {policyUpdated}</p>
+        <p>Last updated {page.updated ?? policyUpdated}</p>
         <div class="hero-actions">
           <a class="btn" href="/connectingCaptions/pricing/">Pricing</a>
           {policyOrder.filter((p) => p !== policy).map((p) => (

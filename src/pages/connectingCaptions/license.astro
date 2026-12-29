@@ -1,11 +1,19 @@
 ---
+import { getImage } from 'astro:assets';
+import languagesShot from '../../assets/work/connectingCaptions-languages.jpg';
 import Layout from '../../layouts/Layout.astro';
 import { commercialLicense, connectingCaptions } from '../../data/site';
+
+const share = await getImage({ src: languagesShot, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 78 });
 ---
 
 <Layout
   title={`${commercialLicense.title} — ${connectingCaptions.title}`}
   description={commercialLicense.lede}
+  image={share.src}
+  imageAlt="Theater Home: English to Korean, on this Mac."
+  imageWidth={share.attributes.width}
+  imageHeight={share.attributes.height}
 >
   <main id="main" class="resume-page wrap">
     <div class="resume-top">

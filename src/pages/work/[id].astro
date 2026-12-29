@@ -1,6 +1,7 @@
 ---
 import { Image, getImage } from 'astro:assets';
 import Layout from '../../layouts/Layout.astro';
+import ObjectArt from '../../components/ObjectArt.astro';
 import CaptionsDemo from '../../components/CaptionsDemo.astro';
 import LatticeDemo from '../../components/LatticeDemo.astro';
 import '../../styles/demos.css';
@@ -33,9 +34,12 @@ const ogShot = story?.shots[0];
 const share = ogShot
   ? await getImage({ src: ogShot.image, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 78 })
   : null;
+const roleArt: Record<string, string> = { hait: 'classroom', stealth: 'futures', goldman: 'accounts', onedave: 'inventory' };
 const offsite = (href: string) => /^https?:\/\//.test(href);
 // Connecting Captions already has a product page; this build story shouldn't compete with it in search.
 const hasProductPage = project?.id === 'connectingCaptions';
+// The routing demo shows what the diagram does, so the diagram is only the share image.
+const shots = project?.id === 'lattice' ? [] : (story?.shots ?? []);
 const steps = story
   ? ([
       ['Problem', story.brief.problem],
@@ -69,8 +73,8 @@ const jsonLd = project && story
 {
   role && (
     <Layout title={`${role.company} — ${site.name}`} description={`${role.title}, ${role.dates}. ${role.scan}`} jsonLd={jsonLd}>
-      <main id="main" class="resume-page story-page wrap">
-        <div class="resume-top">
+      <main id="main" class="resume-page story-page role-page wrap">
+        <div class="resume-top has-art">
           <div>
             <p class="kicker">{role.dates} · {role.location}</p>
             <h1 class="story-title">{role.company}</h1>
@@ -84,6 +88,7 @@ const jsonLd = project && story
               <a class="btn btn-text" href={`/#${role.id}`}>Back to the galaxy</a>
             </div>
           </div>
+          {roleArt[role.id] && <ObjectArt name={roleArt[role.id]} width={380} eager />}
         </div>
 
         {
@@ -101,7 +106,8 @@ const jsonLd = project && story
 
         {
           role.projects.map((item) => (
-            <section class="resume-block">
+            <section class="resume-block role-part">
+              <div>
               <h2>{item.title}</h2>
               <p class="story-lede">{item.oneLiner}</p>
               {
@@ -111,6 +117,7 @@ const jsonLd = project && story
                   </p>
                 )
               }
+              </div>
               {
                 item.brief && (
                   <dl class="case-steps">
@@ -204,16 +211,16 @@ const jsonLd = project && story
       )
     }
 
-    <div class:list={['project-shots', story.shots.length === 1 && 'story-shots-single']}>
+    {shots.length > 0 && <div class:list={['project-shots', shots.length === 1 && 'story-shots-single']}>
       {
-        story.shots.map((shot, index) => (
+        shots.map((shot, index) => (
           <figure class:list={['project-shot', index === 0 && 'story-hero']}>
             <Image
               src={shot.image}
               alt={shot.alt}
               widths={[600, 900, 1200, 1600]}
               sizes={
-                story.shots.length === 1
+                shots.length === 1
                   ? '(max-width: 1240px) calc(100vw - 2.4rem), 1200px'
                   : '(max-width: 860px) calc(100vw - 2.4rem), 600px'
               }
@@ -225,7 +232,7 @@ const jsonLd = project && story
           </figure>
         ))
       }
-    </div>
+    </div>}
 
     {project.id === 'connectingCaptions' && <CaptionsDemo />}
     {project.id === 'lattice' && <LatticeDemo />}

@@ -18,7 +18,7 @@ const lines = [
   </div>
   <div class="cc-stage" aria-live="off">
     <div class="cc-bar">
-      <span class="cc-pill"><span class="cc-dot" aria-hidden="true"></span>English → Korean · on this Mac</span>
+      <span class="cc-pill"><span class="cc-dot" aria-hidden="true"></span><span>English → Korean</span> <span class="cc-where">· on this Mac</span></span>
       <button class="cc-toggle" type="button" data-cc-toggle aria-pressed="true">Pause</button>
     </div>
     <ol class="cc-lines" data-cc-lines>
@@ -91,7 +91,8 @@ const lines = [
       timer = window.setTimeout(step, wait);
     };
 
-    line = 0;
+    // Start with the first translated sentence already visible so the demo never paints blank.
+    line = 1;
     word = 0;
     render();
 

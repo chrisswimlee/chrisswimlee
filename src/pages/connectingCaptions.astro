@@ -1,6 +1,7 @@
 ---
 import { Image, getImage } from 'astro:assets';
 import Layout from '../layouts/Layout.astro';
+import ObjectArt from '../components/ObjectArt.astro';
 import CaptionsDemo from '../components/CaptionsDemo.astro';
 import '../styles/demos.css';
 import languagesShot from '../assets/work/connectingCaptions-languages.jpg';
@@ -67,7 +68,7 @@ const appJsonLd = {
   jsonLd={appJsonLd}
 >
   <main id="main" class="resume-page wrap">
-    <div class="resume-top">
+    <div class="resume-top has-art">
       <div>
         <p class="kicker">{connectingCaptions.kicker}</p>
         <h1>{connectingCaptions.title}</h1>
@@ -83,28 +84,26 @@ const appJsonLd = {
           <a class="btn btn-text" href={storyPath('connectingCaptions')}>How it was built</a>
         </div>
       </div>
+      <ObjectArt name="laptop" width={440} eager />
     </div>
 
     <CaptionsDemo />
 
     <section class="resume-block" id="install">
       <h2>Install</h2>
-      <p class="resume-copy">
-        Unzip <strong>{releaseDownload.name}</strong> and drag Connecting Captions to Applications. No Xcode.
-      </p>
-      <p class="resume-copy resume-copy-gap">
-        <a href={releaseDownload.page} target="_blank" rel="noopener noreferrer">Release notes</a> are on GitHub.
-        Or install Connecting Captions with Homebrew. Trust the tap when asked.
-      </p>
-      <div class="get-cmd">
-        <button id="brew-copy" class="cmd-copy" type="button">Copy</button>
-        <code>{brew}</code>
-      </div>
       <ol class="points project-steps">
         {connectingCaptions.open.map((step) => (
           <li>{step}</li>
         ))}
       </ol>
+      <p class="resume-copy resume-copy-gap">
+        <a href={releaseDownload.page} target="_blank" rel="noopener noreferrer">Release notes</a> are on GitHub.
+        Or install it with Homebrew. Trust the tap when asked.
+      </p>
+      <div class="get-cmd">
+        <button id="brew-copy" class="cmd-copy" type="button">Copy</button>
+        <code>{brew}</code>
+      </div>
     </section>
 
     <div class="project-split">

@@ -586,7 +586,7 @@ const worlds: WorldSpec[] = [
       name: 'HAIT',
       rail: 'HAIT',
       kicker: 'Chiang Rai',
-      when: '2026 — present',
+      when: 'Jul 2026 — present',
       place: 'haitedu.com',
       summary: 'The school’s first AI course, its IT, and the public site for an institute in Chiang Rai.',
     },
@@ -597,7 +597,7 @@ const worlds: WorldSpec[] = [
         line: claims.hait ?? haitRole.scan,
         points: [`${haitRole.title} · ${haitRole.dates} · ${haitRole.location}`, ...haitRole.bullets],
         links: [
-          { label: 'haitedu.com', href: 'https://haitedu.com' },
+          { label: 'Visit haitedu.com', href: 'https://haitedu.com' },
           { label: 'Experience', href: '/experience/' },
         ],
       },
@@ -671,7 +671,7 @@ const worlds: WorldSpec[] = [
     'play',
     {
       name: 'Hearthstone',
-      rail: 'Play',
+      rail: 'Hearthstone',
       kicker: 'Competitive play',
       when: '2016 — 2025',
       place: 'Americas',

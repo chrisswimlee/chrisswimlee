@@ -1,5 +1,6 @@
 ---
 import { Image } from 'astro:assets';
+import ObjectArt from './ObjectArt.astro';
 import { projectLinks, type projects } from '../data/site';
 
 interface Props {
@@ -25,13 +26,13 @@ const offsite = live ? /^https?:\/\//.test(live.href) : false;
       project.image &&
       live && (
         <a
-          class="polaroid"
+          class:list={['polaroid', project.id === 'connectingCaptions' && 'polaroid-art']}
           href={live.href}
           aria-label={project.title}
           target={offsite ? '_blank' : undefined}
           rel={offsite ? 'noopener noreferrer' : undefined}
         >
-        <Image
+        {project.id === 'connectingCaptions' ? <ObjectArt name="laptop" width={440} /> : <Image
           src={project.image}
           alt={`${project.title} — ${project.url}`}
           widths={[480, 760, 1140]}
@@ -44,7 +45,7 @@ const offsite = live ? /^https?:\/\//.test(live.href) : false;
           quality={78}
           loading="lazy"
           decoding="async"
-        />
+        />}
         </a>
       )
     )

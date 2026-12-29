@@ -74,7 +74,7 @@ function reveals() {
 
 /** Screenshots settle from a slight zoom as they scroll into place. */
 function imageSettle() {
-  for (const img of document.querySelectorAll<HTMLElement>('.work-piece .polaroid img, .product-dossier .polaroid img, .project-shot img')) {
+  for (const img of document.querySelectorAll<HTMLElement>('.work-piece .polaroid img, .project-shot img')) {
     gsap.fromTo(
       img,
       { scale: 1.08, transformOrigin: '50% 0%' },

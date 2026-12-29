@@ -17,6 +17,7 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GALAXY, SURFACE_MAP, galaxyFrame, planetShader, seeded, starField } from './sky-shaders';
 import { mountWorldFinder } from './world-finder';
 
@@ -180,76 +181,116 @@ function uiPlane(tex: THREE.Texture | null, w: number, h: number, radius = 0) {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
 }
 
-/** One job per monitor. Big type and few rows: the screens are small even when the desk is open. */
+/** Metal needs something to reflect. This is a photographer's studio painted as a
+ *  panorama: a dark room, one big soft light above, a cool strip and a warm one. */
+let studioTex: THREE.Texture | null = null;
+function studio() {
+  if (studioTex) return studioTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const room = ctx.createLinearGradient(0, 0, 0, 128);
+  room.addColorStop(0, '#c9d4ee');
+  room.addColorStop(0.32, '#7f8dad');
+  room.addColorStop(0.55, '#333d58');
+  room.addColorStop(1, '#141a2a');
+  ctx.fillStyle = room;
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.filter = 'blur(3px)';
+  for (const [x, y, w, h, color] of [
+    [20, 18, 46, 40, '#ffffff'],
+    [104, 26, 14, 58, '#dfe9ff'],
+    [168, 22, 58, 30, '#fff0d2'],
+  ] as const) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  }
+  studioTex = new THREE.CanvasTexture(canvas);
+  studioTex.mapping = THREE.EquirectangularReflectionMapping;
+  studioTex.encoding = THREE.sRGBEncoding;
+  return studioTex;
+}
+
+/** Real metal, for the parts that would be metal: frames, clasps, the trophy. */
+function metal(color: string, roughness = 0.32, metalness = 0.85) {
+  return new THREE.MeshStandardMaterial({ color: linear(color), roughness, metalness, envMap: studio() });
+}
+const SILVER = '#b4bccb';
+const GOLD = '#d9a441';
+
+const SANS = "ui-sans-serif, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
+const SERIF = 'ui-serif, Georgia, serif';
+
+function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+  ctx.fill();
+}
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+function words(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left', max?: number) {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.fillText(text, x, y, max);
+  ctx.textAlign = 'left';
+}
+
+/** One job per monitor, and one big shape per job: a chart, a list, a gauge.
+ *  The screens are small even when the desk is open, so nothing here is fine print. */
 function workDeskScreen(id: string) {
-  return canvasTex(`desk:${id}`, 640, 400, (ctx, w, h) => {
-    const sans = 'ui-sans-serif, system-ui, sans-serif';
-    const pill = (x: number, y: number, pw: number, ph: number, r: number) => {
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x, y, pw, ph, r);
-      else ctx.rect(x, y, pw, ph);
-      ctx.fill();
-    };
-    const bar = (title: string, note: string, tone: string) => {
-      ctx.fillStyle = '#16213a';
-      ctx.fillRect(0, 0, w, 64);
-      ctx.fillStyle = '#dbe7fa';
-      ctx.font = `600 30px ${sans}`;
-      ctx.fillText(title, 22, 42);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = tone;
-      ctx.fillText(note, w - 22, 42);
-      ctx.textAlign = 'left';
-    };
-    ctx.fillStyle = '#0b1220';
+  return canvasTex(`desk:${id}`, 640, 420, (ctx, w, h) => {
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#152342');
+    bg.addColorStop(1, '#0a1122');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
     if (id === 'goldman') {
-      bar('Beneficiaries', '10,000+', '#e0b15c');
-      for (let r = 0; r < 5; r++) {
-        const y = 78 + r * 63;
-        const signed = r !== 3;
-        ctx.fillStyle = r % 2 ? '#121c30' : '#182440';
-        pill(14, y, w - 28, 56, 8);
-        ctx.fillStyle = '#8fb0d8';
+      words(ctx, '10,000+', 32, 98, `600 84px ${SERIF}`, '#f0c878');
+      words(ctx, 'accounts', w - 32, 94, `500 34px ${SANS}`, '#a9bde0', 'right');
+      for (let r = 0; r < 3; r++) {
+        const y = 134 + r * 90;
+        pill(ctx, 26, y, w - 52, 74, 16, '#1d2d52');
+        dot(ctx, 70, y + 37, 21, '#5fc48e');
+        ctx.strokeStyle = '#0a1a12';
+        ctx.lineWidth = 6;
+        ctx.lineCap = ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.arc(48, y + 28, 15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#4d6590';
-        pill(80, y + 21, [210, 170, 232, 190, 150][r], 14, 7);
-        ctx.fillStyle = signed ? '#7dcea0' : '#e0b15c';
-        ctx.font = `600 27px ${sans}`;
-        ctx.textAlign = 'right';
-        ctx.fillText(signed ? 'signed' : 'review', w - 36, y + 38);
-        ctx.textAlign = 'left';
+        ctx.moveTo(60, y + 38);
+        ctx.lineTo(68, y + 46);
+        ctx.lineTo(81, y + 29);
+        ctx.stroke();
+        pill(ctx, 114, y + 28, [330, 250, 380][r], 18, 9, '#6f8fc9');
       }
     } else if (id === 'onedave') {
-      bar('Inventory', 'pipeline', '#7dcea0');
-      for (let i = 0; i < 4; i++) {
-        const x = 16 + (i % 2) * 308;
-        const y = 80 + Math.floor(i / 2) * 156;
-        const done = i % 3 === 0;
-        ctx.fillStyle = '#14271c';
-        pill(x, y, 300, 146, 12);
-        ctx.fillStyle = '#d8f0de';
-        ctx.font = `600 32px ${sans}`;
-        ctx.fillText(`Valve ${120 + i}`, x + 22, y + 48);
-        ctx.fillStyle = done ? '#7dcea0' : '#e0b15c';
-        ctx.font = `500 26px ${sans}`;
-        ctx.fillText(done ? 'in spec' : 'queued', x + 22, y + 86);
-        ctx.fillStyle = '#2f5a40';
-        pill(x + 22, y + 108, 256, 16, 8);
-        ctx.fillStyle = done ? '#7dcea0' : '#e0b15c';
-        pill(x + 22, y + 108, done ? 256 : 90 + i * 30, 16, 8);
-      }
+      words(ctx, 'In spec', 32, 76, `600 46px ${SANS}`, '#d8f0de');
+      const ring = (to: number, color: string) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 40;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(196, 256, 110, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * to);
+        ctx.stroke();
+      };
+      ring(1, '#1d3a2c');
+      ring(0.8, '#5fc48e');
+      dot(ctx, 196, 256, 34, '#d8f0de');
+      [0.9, 0.62, 0.78].forEach((v, i) => {
+        const y = 168 + i * 76;
+        pill(ctx, 372, y, 232, 30, 15, '#1d3a2c');
+        pill(ctx, 372, y, 232 * v, 30, 15, i === 1 ? '#f0c878' : '#5fc48e');
+      });
     } else {
-      // The chart itself is the moving strip laid over the middle.
-      bar('Kraken futures', '<100ms', '#e0b15c');
-      ctx.fillStyle = '#7dcea0';
-      ctx.beginPath();
-      ctx.arc(34, h - 24, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = `600 26px ${sans}`;
-      ctx.fillText('Book live', 54, h - 15);
+      // The candles are a moving strip laid over the lower part.
+      words(ctx, 'Futures', 32, 76, `600 46px ${SANS}`, '#dbe7fa');
+      words(ctx, '<100ms', w - 32, 76, `600 46px ${SANS}`, '#f0c878', 'right');
     }
   });
 }
@@ -263,227 +304,130 @@ const CAPTIONS: [string, string][] = [
 function captionsTex(i: number) {
   return canvasTex(`captions:${i}`, 800, 480, (ctx, w, h) => {
     const [en, ko] = CAPTIONS[i];
-    const sans = "ui-sans-serif, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#16254a');
+    const sky = ctx.createLinearGradient(0, 0, w, h);
+    sky.addColorStop(0, '#24407e');
     sky.addColorStop(1, '#0a1022');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#7dcea0';
-    ctx.beginPath();
-    ctx.arc(52, 58, 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#b9c9ea';
-    ctx.font = `500 30px ${sans}`;
-    ctx.fillText('English → Korean', 78, 69);
+    // The voice coming in, as a row of bars.
+    for (let b = 0; b < 15; b++) {
+      const tall = 26 + 92 * Math.abs(Math.sin(b * 1.7 + i * 2.1) * Math.sin((b + 1) * 0.2));
+      pill(ctx, 46 + b * 25, 118 - tall / 2, 13, tall, 6.5, b % 5 === 2 ? '#f0c878' : '#8fb4ff');
+    }
     // Shrink to fit rather than wrap: one line each, as large as it goes.
     const line = (text: string, size: number, y: number, color: string, weight: number) => {
-      ctx.font = `${weight} ${size}px ${sans}`;
+      ctx.font = `${weight} ${size}px ${SANS}`;
       const fit = Math.min(1, (w - 88) / ctx.measureText(text).width);
-      ctx.font = `${weight} ${Math.floor(size * fit)}px ${sans}`;
-      ctx.fillStyle = color;
-      ctx.fillText(text, 44, y);
+      words(ctx, text, 44, y, `${weight} ${Math.floor(size * fit)}px ${SANS}`, color);
     };
-    line(en, 58, 268, '#ffffff', 500);
-    line(ko, 68, 364, '#9fc0ff', 600);
-    ctx.fillStyle = '#6b9fff';
-    ctx.fillRect(44, 408, 96, 6);
+    line(en, 62, 300, '#ffffff', 500);
+    line(ko, 74, 404, '#a9c6ff', 700);
   });
 }
 
 /** Height of the mic button on the phone's screen canvas (420 × 920). */
-const MIC_Y = 610;
+const MIC_Y = 740;
 function phoneUiTex() {
   // Big type only: at galaxy size, anything under ~40px on this canvas is unreadable.
   return canvasTex('phone-ui', 420, 920, (ctx, w, h) => {
-    ctx.fillStyle = '#10131c';
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#26356e');
+    bg.addColorStop(0.55, '#141a34');
+    bg.addColorStop(1, '#0d1020');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(145, 22, 130, 38, 19);
-    else ctx.rect(145, 22, 130, 38);
-    ctx.fill();
-    ctx.fillStyle = '#d5d8e0';
-    ctx.font = '600 25px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('9:41', 48, 50);
-    ctx.fillStyle = '#9fb8ff';
-    ctx.font = '600 25px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('PHONECODING', 36, 142);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '600 82px ui-serif, Georgia, serif';
-    ctx.fillText('Studio', 32, 226);
-    ctx.fillStyle = '#c9ccd6';
-    ctx.font = '400 38px ui-sans-serif, system-ui, sans-serif';
-    ['Speak a change.', 'It writes the', 'SwiftUI.'].forEach((line, i) => ctx.fillText(line, 36, 300 + i * 50));
-    // Mic button
-    ctx.fillStyle = '#6b9fff';
-    ctx.beginPath();
-    ctx.arc(w / 2, MIC_Y, 82, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0b1020';
+    pill(ctx, 145, 24, 130, 38, 19, '#000000');
+    words(ctx, 'Studio', 34, 176, `600 92px ${SERIF}`, '#ffffff');
+    // What it hears.
+    for (let b = 0; b < 11; b++) {
+      const tall = 30 + 120 * Math.abs(Math.sin(b * 1.3 + 0.6)) * Math.sin(((b + 1) / 12) * Math.PI);
+      pill(ctx, 46 + b * 31, 330 - tall / 2, 16, tall, 8, '#8fb0ff');
+    }
+    dot(ctx, w / 2, MIC_Y, 92, '#6b9fff');
+    pill(ctx, w / 2 - 20, MIC_Y - 54, 40, 66, 20, '#0b1020');
     ctx.strokeStyle = '#0b1020';
     ctx.lineCap = 'round';
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 9;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(w / 2 - 17, MIC_Y - 48, 34, 58, 17);
-    else ctx.rect(w / 2 - 17, MIC_Y - 48, 34, 58);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(w / 2, MIC_Y - 8, 31, 0, Math.PI);
-    ctx.moveTo(w / 2, MIC_Y + 24);
-    ctx.lineTo(w / 2, MIC_Y + 42);
-    ctx.moveTo(w / 2 - 18, MIC_Y + 43);
-    ctx.lineTo(w / 2 + 18, MIC_Y + 43);
+    ctx.arc(w / 2, MIC_Y - 10, 36, 0, Math.PI);
+    ctx.moveTo(w / 2, MIC_Y + 26);
+    ctx.lineTo(w / 2, MIC_Y + 46);
+    ctx.moveTo(w / 2 - 20, MIC_Y + 48);
+    ctx.lineTo(w / 2 + 20, MIC_Y + 48);
     ctx.stroke();
-    ctx.fillStyle = '#f4f0e8';
-    ctx.font = '600 36px ui-sans-serif, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Tap to talk', w / 2, 782);
-    ctx.fillRect(w / 2 - 62, h - 26, 124, 8);
+    pill(ctx, w / 2 - 66, h - 30, 132, 9, 4.5, '#f4f0e8');
   });
 }
 
-function keyboardTex(key: string, rows: number, cols: number) {
-  return canvasTex(`keys:${key}`, 640, 210, (ctx, w, h) => {
-    ctx.fillStyle = '#171a22';
+/** The change it wrote, as a diff: one line out, two lines in. */
+function diffTex() {
+  return canvasTex('phone-diff', 560, 400, (ctx, w, h) => {
+    ctx.fillStyle = '#10172b';
     ctx.fillRect(0, 0, w, h);
-    const kw = (w - 24) / cols;
-    const kh = (h - 24) / rows;
-    ctx.fillStyle = '#3a4052';
-    const cap = (c: number, r: number, span: number) => {
-      ctx.beginPath();
-      const at = [12 + c * kw + 3, 12 + r * kh + 3, kw * span - 6, kh - 6] as const;
-      if (ctx.roundRect) ctx.roundRect(...at, 5);
-      else ctx.rect(...at);
-      ctx.fill();
-    };
-    const wide = 5;
-    const from = Math.floor((cols - wide) / 2);
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        // The space bar takes the middle of the last row.
-        if (r === rows - 1 && c >= from && c < from + wide) continue;
-        cap(c, r, 1);
-      }
-    }
-    cap(from, rows - 1, wide);
+    ['#ff6b61', '#f0c24e', '#5fc48e'].forEach((color, i) => dot(ctx, 42 + i * 38, 44, 12, color));
+    const mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+    ;[
+      ['#4a1f2a', '#ff9d96', '− Text("Hi")'],
+      ['#163d2c', '#8be0b2', '+ Button("Go")'],
+      ['#163d2c', '#8be0b2', '+  .bold()'],
+    ].forEach(([bg, ink, code], i) => {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 86 + i * 100, w, 90);
+      words(ctx, code, 30, 148 + i * 100, `600 54px ${mono}`, ink, 'left', w - 56);
+    });
   });
 }
 
-/** local-host.ai: the robot's face, shown on the Mac's screen. */
-function localhostScreenTex() {
-  return canvasTex('localhost-face', 640, 400, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#16261c');
-    g.addColorStop(1, '#0c150f');
-    ctx.fillStyle = g;
+/** A caption bubble's words. The bubble itself is a solid shape. */
+function bubbleTex(text: string, bg: string, ink: string) {
+  return canvasTex(`bubble:${text}`, 400, 200, (ctx, w, h) => {
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
-    // Face: two eyes and a small smile.
-    ctx.fillStyle = '#c8f5d4';
-    for (const x of [w / 2 - 90, w / 2 + 90]) {
-      ctx.beginPath();
-      ctx.roundRect?.(x - 34, 110, 68, 92, 30);
-      if (!ctx.roundRect) ctx.fillRect(x - 34, 110, 68, 92);
-      else ctx.fill();
-    }
-    ctx.strokeStyle = '#c8f5d4';
-    ctx.lineWidth = 10;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(w / 2, 222, 46, 0.2 * Math.PI, 0.8 * Math.PI);
-    ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#e8f3ea';
-    ctx.font = '600 38px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('local-host.ai', w / 2, 330);
-    ctx.fillStyle = '#9fc7ab';
-    ctx.font = '500 23px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('Runs on this Mac. Nothing leaves.', w / 2, 368);
+    words(ctx, text, w / 2, 138, `700 108px ${SANS}`, ink, 'center', w - 30);
   });
 }
 
-function diplomaTex(school: string, honor: string, field: string, year: string, ink: string) {
+function diplomaTex(school: string, honor: string, field: string, ink: string) {
   return canvasTex(`diploma:${school}`, 420, 560, (ctx, w, h) => {
-    ctx.fillStyle = '#f3ead4';
+    const paper = ctx.createLinearGradient(0, 0, w, h);
+    paper.addColorStop(0, '#fbf5e4');
+    paper.addColorStop(1, '#ecdfc0');
+    ctx.fillStyle = paper;
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(18, 18, w - 36, h - 36);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(28, 28, w - 56, h - 56);
+    ctx.lineWidth = 7;
+    ctx.strokeRect(20, 20, w - 40, h - 40);
+    const [first, second] = school.split(' ');
+    words(ctx, first, w / 2, 108, `700 72px ${SERIF}`, ink, 'center');
+    words(ctx, second, w / 2, 160, `600 42px ${SERIF}`, ink, 'center');
+    words(ctx, 'Chris SuYoung Lee', w / 2, 236, `italic 38px ${SERIF}`, '#3b3326', 'center');
     ctx.fillStyle = ink;
-    ctx.font = '600 17px ui-sans-serif, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('THE TRUSTEES OF', w / 2, 84);
-    ctx.font = '700 38px ui-serif, Georgia, serif';
-    ctx.fillText(school, w / 2, 134);
-    ctx.font = 'italic 20px ui-serif, Georgia, serif';
-    ctx.fillText('have conferred upon', w / 2, 182);
-    ctx.font = '600 30px ui-serif, Georgia, serif';
-    ctx.fillText('Chris SuYoung Lee', w / 2, 226);
-    ctx.font = 'italic 20px ui-serif, Georgia, serif';
-    ctx.fillText('the degree of', w / 2, 270);
-    ctx.font = '600 27px ui-serif, Georgia, serif';
-    ctx.fillText(honor, w / 2, 310);
-    ctx.font = 'italic 20px ui-serif, Georgia, serif';
-    ctx.fillText(field, w / 2, 342);
-    ctx.font = '600 20px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText(year, w / 2, 384);
-    // Gold seal on two ribbon tails in the school's colour.
-    ctx.fillStyle = ink;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(w / 2 + side * 2, 450);
-      ctx.lineTo(w / 2 + side * 30, 450);
-      ctx.lineTo(w / 2 + side * 38, 520);
-      ctx.lineTo(w / 2 + side * 23, 508);
-      ctx.lineTo(w / 2 + side * 10, 522);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.fillStyle = '#d9a441';
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const a = (i / 40) * Math.PI * 2;
-      const r = i % 2 ? 37 : 41;
-      ctx.lineTo(w / 2 + Math.cos(a) * r, 446 + Math.sin(a) * r);
-    }
-    ctx.fill();
-    ctx.strokeStyle = '#fbe6b4';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(w / 2, 446, 27, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.textAlign = 'left';
+    ctx.fillRect(w / 2 - 50, 262, 100, 3);
+    words(ctx, honor, w / 2, 314, `600 34px ${SERIF}`, ink, 'center');
+    words(ctx, field, w / 2, 352, `italic 25px ${SERIF}`, '#3b3326', 'center', w - 70);
   });
 }
 
+/** The school's board: its name, a network, and the address the object opens. */
 function chalkTex() {
   return canvasTex('hait-board', 800, 478, (ctx, w, h) => {
-    ctx.fillStyle = '#1f4433';
+    ctx.fillStyle = '#1d4636';
     ctx.fillRect(0, 0, w, h);
     // Old chalk, wiped but not washed.
-    for (const [x, y, r] of [[180, 330, 210], [560, 120, 240], [640, 400, 160]]) {
+    for (const [x, y, r] of [[180, 330, 260], [560, 120, 280], [640, 400, 200]]) {
       const dust = ctx.createRadialGradient(x, y, 0, x, y, r);
-      dust.addColorStop(0, 'rgba(255,255,255,0.05)');
+      dust.addColorStop(0, 'rgba(255,255,255,0.08)');
       dust.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = dust;
       ctx.fillRect(0, 0, w, h);
     }
-    ctx.fillStyle = '#d8c48a';
-    ctx.font = '600 28px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('HAIT · Chiang Rai', 40, 62);
-    ctx.fillStyle = '#f7f3e6';
-    ctx.font = 'italic 66px ui-serif, Georgia, serif';
-    ctx.fillText('Introduction to AI', 38, 142);
-    ctx.font = '400 32px ui-sans-serif, system-ui, sans-serif';
-    ['1. What a model is', '2. Data that stays local', '3. Agents in the lab'].forEach((line, i) => {
-      ctx.fillText(line, 42, 222 + i * 50);
-    });
-    // A small network, sketched beside the list.
-    const layers = [[250, 318], [216, 284, 352], [284]].map((ys, i) => ys.map((y) => [540 + i * 90, y] as const));
-    ctx.strokeStyle = 'rgba(247,243,230,0.6)';
-    ctx.lineWidth = 3;
+    words(ctx, 'HAIT', 196, 196, `800 128px ${SANS}`, '#fbf8ee');
+    words(ctx, 'Intro to AI', 196, 278, `italic 62px ${SERIF}`, '#f0d48a');
+    words(ctx, 'haitedu.com ↗', 326, 424, `600 44px ${SANS}`, '#fbf8ee');
+    // A small network, sketched beside the title.
+    const layers = [[176, 280], [126, 228, 330], [228]].map((ys, i) => ys.map((y) => [590 + i * 76, y] as const));
+    ctx.strokeStyle = 'rgba(251,248,238,0.7)';
+    ctx.lineWidth = 5;
     for (let i = 0; i < 2; i++) {
       for (const [x1, y1] of layers[i]) {
         for (const [x2, y2] of layers[i + 1]) {
@@ -494,14 +438,7 @@ function chalkTex() {
         }
       }
     }
-    layers.forEach((nodes, i) => {
-      for (const [x, y] of nodes) {
-        ctx.beginPath();
-        ctx.arc(x, y, 15, 0, Math.PI * 2);
-        ctx.fillStyle = ['#8fd0b0', '#f7f3e6', '#e9c46a'][i];
-        ctx.fill();
-      }
-    });
+    layers.forEach((nodes, i) => nodes.forEach(([x, y]) => dot(ctx, x, y, 23, ['#8fd8b4', '#fbf8ee', '#f0c24e'][i])));
   });
 }
 
@@ -530,36 +467,30 @@ function animate(group: THREE.Object3D, fn: Animate) {
   group.userData.animate = prev ? ((t, dt, active) => (prev(t, dt, active), fn(t, dt, active))) as Animate : fn;
 }
 
-/** The trading chart as its own strip. Each line repeats exactly once across
- *  the width, so scrolling it wraps with no seam. */
+/** The trading chart as its own strip of candles. The curve they follow repeats
+ *  exactly once across the width, so scrolling it wraps with no seam. */
 function tickerTex() {
   const tex = canvasTex('ticker', 512, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#0b1220';
+    ctx.fillStyle = '#0e1830';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#24344f';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < w; x += 32) {
-      ctx.beginPath();
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, h);
-      ctx.stroke();
-    }
-    const wave = (x: number, terms: [number, number, number][]) =>
-      terms.reduce((y, [k, a, p]) => y + a * Math.sin((Math.PI * 2 * k * x) / w + p), 0);
-    const line = (color: string, width: number, base: number, terms: [number, number, number][]) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      for (let x = -4; x <= w + 4; x += 4) {
-        const y = base + wave(x, terms);
-        if (x === -4) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
+    ctx.fillStyle = '#22335a';
+    for (const y of [64, 128, 192]) ctx.fillRect(0, y, w, 2);
+    const count = 16;
+    const price = (i: number) => {
+      const a = (Math.PI * 2 * i) / count;
+      return 128 + 48 * Math.sin(a) + 26 * Math.sin(3 * a + 1) + 14 * Math.sin(5 * a + 2);
     };
-    line('#6b9fff', 2, 170, [[3, 16, 0.4], [7, 7, 1.9]]);
-    line('#e0b15c', 2.5, 118, [[2, 38, 0], [5, 16, 1], [11, 7, 2], [23, 3, 0.5]]);
+    for (let i = 0; i < count; i++) {
+      const from = price(i);
+      const to = price(i + 1);
+      const x = (i + 0.5) * (w / count);
+      const color = to < from ? '#5fd095' : '#ff7a6e';
+      const top = Math.min(from, to);
+      const tall = Math.max(14, Math.abs(to - from));
+      ctx.fillStyle = color;
+      ctx.fillRect(x - 2, top - 16, 4, tall + 32);
+      pill(ctx, x - 10, top, 20, tall, 4, color);
+    }
   });
   if (tex) {
     tex.wrapS = THREE.RepeatWrapping;
@@ -568,18 +499,48 @@ function tickerTex() {
   return tex;
 }
 
+const tube = (top: number, bottom: number, h: number, material: THREE.Material, seg = 24) =>
+  new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, h, seg), material);
+const plate = (w: number, h: number, d: number, radius: number, material: THREE.Material) =>
+  new THREE.Mesh(extrude(roundRect(w, h, radius), d, Math.min(0.014, d * 0.3)), material);
+
+/** A keyboard of real keys as one mesh: narrow at the top, like the caps they are. */
+function keys(cols: number, rows: number, w: number, d: number, tall: number, material: THREE.Material) {
+  const kw = w / cols;
+  const kd = d / rows;
+  const parts: THREE.BufferGeometry[] = [];
+  const cap = (x: number, z: number, wide: number) => {
+    const g = new THREE.CylinderGeometry(0.62, 0.7, 1, 4, 1).toNonIndexed();
+    g.rotateY(Math.PI / 4);
+    g.computeVertexNormals();
+    g.scale(wide * 0.86, tall, kd * 0.86);
+    g.translate(x, tall / 2, z);
+    parts.push(g);
+  };
+  const space = 5;
+  const from = Math.floor((cols - space) / 2);
+  for (let r = 0; r < rows; r++) {
+    const z = (r + 0.5) * kd - d / 2;
+    for (let c = 0; c < cols; c++) {
+      if (r === rows - 1 && c >= from && c < from + space) continue;
+      cap((c + 0.5) * kw - w / 2, z, kw);
+    }
+  }
+  cap((from + space / 2) * kw - w / 2, (rows - 0.5) * kd - d / 2, kw * space);
+  return new THREE.Mesh(mergeBufferGeometries(parts), material);
+}
+
 function monitor(world: FloatWorld, index: number, w: number, h: number) {
   const s = world.scale;
   const screen = new THREE.Group();
-  put(screen, slab(w + 0.07 * s, h + 0.07 * s, 0.07 * s, 0.045 * s, '#66718a'), 0, 0, -0.02);
+  put(screen, plate(w + 0.05 * s, h + 0.05 * s, 0.06 * s, 0.04 * s, metal(SILVER)), 0, 0, -0.02 * s);
   const id = world.aspects[index]?.id ?? 'stealth';
-  put(screen, uiPlane(workDeskScreen(id), w, h, 0.02 * s), 0, 0, 0.02);
+  put(screen, uiPlane(workDeskScreen(id), w, h, 0.025 * s), 0, 0, 0.0125 * s);
   if (id === 'stealth') {
-    // The price lines run across the screen, faster while you look at the desk.
+    // The candles run across the screen, faster while you look at the desk.
     const tex = tickerTex();
     if (tex) {
-      // Between the title bar (64px) and the status line (48px) of the 400px screen.
-      put(screen, uiPlane(tex, w, (288 / 400) * h), 0, -0.02 * h, 0.024);
+      put(screen, uiPlane(tex, w, 0.7 * h), 0, -0.11 * h, 0.016 * s);
       let speed = 0.012;
       animate(screen, (_t, dt, active) => {
         speed += ((active ? 0.11 : 0.012) - speed) * Math.min(1, dt * 4);
@@ -590,40 +551,49 @@ function monitor(world: FloatWorld, index: number, w: number, h: number) {
   return screen;
 }
 
-/** Jobs: a three-screen desk. Each monitor is a different job. */
+/** Jobs: a walnut desk under a wall of three screens. Each screen is a different job. */
 function buildWork(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale;
-  const metal = '#66718a';
-  put(group, box(2.55 * s, 0.09 * s, 1.05 * s, '#3f4f78', 0.5, 0.04), 0, -0.62 * s, 0.12);
-  put(group, box(1.1 * s, 0.035 * s, 0.38 * s, metal, 0.45, 0.015), 0, -0.56 * s, 0.38);
-  const keys = uiPlane(keyboardTex('desk', 5, 14), 1.05 * s, 0.33 * s, 0.015 * s);
-  keys.rotation.x = -Math.PI / 2;
-  put(group, keys, 0, -0.541 * s, 0.38);
-  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.07 * s, 18, 12), mat('#a4aec4', 0.4));
-  mouse.scale.set(0.8, 0.45, 1.2);
-  put(group, mouse, 0.72 * s, -0.56 * s, 0.4);
-  // The one warm thing on a blue desk.
+  const steel = metal(SILVER);
+  const deskY = -0.4 * s;
+  put(group, box(2.5 * s, 0.09 * s, 0.98 * s, '#6e4022', 0.7, 0.035), 0, deskY, 0.14 * s);
+  // Steel legs on one side, drawers on the other.
+  for (const z of [-0.24, 0.5]) put(group, box(0.06 * s, 0.4 * s, 0.06 * s, '#8a93a5'), -1.14 * s, deskY - 0.24 * s, z * s);
+  put(group, box(0.06 * s, 0.05 * s, 0.8 * s, '#8a93a5'), -1.14 * s, deskY - 0.43 * s, 0.13 * s);
+  put(group, box(0.56 * s, 0.4 * s, 0.8 * s, '#56311a', 0.7, 0.02), 0.9 * s, deskY - 0.24 * s, 0.13 * s);
+  for (const y of [-0.15, -0.33]) {
+    put(group, box(0.5 * s, 0.155 * s, 0.02 * s, '#7d4a28', 0.7, 0.012), 0.9 * s, deskY + y * s, 0.535 * s);
+    put(group, plate(0.16 * s, 0.025 * s, 0.025 * s, 0.01 * s, metal(GOLD)), 0.9 * s, deskY + y * s, 0.556 * s);
+  }
+  const top = deskY + 0.045 * s;
+  put(group, box(1.02 * s, 0.025 * s, 0.34 * s, '#2a3146', 0.6, 0.012), -0.04 * s, top + 0.012 * s, 0.4 * s);
+  put(group, keys(13, 5, 0.96 * s, 0.29 * s, 0.022 * s, mat('#8f9bb8')), -0.04 * s, top + 0.024 * s, 0.4 * s);
+  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.075 * s, 20, 14), mat('#a4aec4'));
+  mouse.scale.set(0.8, 0.5, 1.25);
+  put(group, mouse, 0.62 * s, top + 0.02 * s, 0.42 * s);
   const mug = new THREE.Group();
-  put(mug, new THREE.Mesh(new THREE.CylinderGeometry(0.065 * s, 0.058 * s, 0.14 * s, 20), mat('#c98722')), 0, 0, 0);
-  put(mug, new THREE.Mesh(new THREE.CylinderGeometry(0.054 * s, 0.054 * s, 0.004 * s, 20), mat('#3a2012')), 0, 0.07 * s, 0);
-  put(mug, new THREE.Mesh(new THREE.TorusGeometry(0.04 * s, 0.012 * s, 8, 18), mat('#c98722')), -0.072 * s, 0, 0);
-  put(group, mug, -0.86 * s, -0.505 * s, 0.4);
+  put(mug, tube(0.075 * s, 0.066 * s, 0.16 * s, mat('#c98722')), 0, 0, 0);
+  put(mug, tube(0.062 * s, 0.062 * s, 0.004 * s, mat('#3a2012')), 0, 0.08 * s, 0);
+  put(mug, new THREE.Mesh(new THREE.TorusGeometry(0.046 * s, 0.014 * s, 8, 18), mat('#c98722')), -0.082 * s, 0, 0);
+  put(group, mug, -0.92 * s, top + 0.08 * s, 0.4 * s);
+  // One stand holds the wall; the outer screens fold in from the middle one's edges.
+  put(group, plate(0.62 * s, 0.32 * s, 0.03 * s, 0.05 * s, steel).rotateX(-Math.PI / 2), 0, top + 0.015 * s, -0.08 * s);
+  put(group, box(0.12 * s, 0.34 * s, 0.05 * s, '#8a93a5'), 0, top + 0.16 * s, -0.16 * s);
+  const w = 0.86 * s;
+  const h = w * (420 / 640);
+  const fold = 0.36;
+  const reach = (w + 0.05 * s) / 2 + 0.008 * s;
   ;[
-    [-0.82 * s, 0.22, 0],
-    [0, 0, 1],
-    [0.82 * s, -0.22, 2],
-  ].forEach(([x, yaw, idx]) => {
-    const nest = new THREE.Group();
-    nest.rotation.y = yaw;
-    // Slim pole on a flat foot, like a real monitor arm.
-    put(nest, new THREE.Mesh(new THREE.CylinderGeometry(0.024 * s, 0.024 * s, 0.4 * s, 12), mat(metal)), 0, -0.3 * s, -0.04);
-    put(nest, box(0.28 * s, 0.025 * s, 0.18 * s, metal, 0.35, 0.01), 0, -0.485 * s, -0.04);
-    const screen = monitor(world, idx, 0.74 * s, 0.4625 * s);
-    put(nest, screen, 0, 0.12 * s, 0);
+    [-1, 0],
+    [0, 1],
+    [1, 2],
+  ].forEach(([side, idx]) => {
+    const screen = monitor(world, idx, w, h);
+    screen.rotation.y = -side * fold;
     const tick = screen.userData.animate as Animate | undefined;
     if (tick) animate(group, tick);
-    put(group, nest, x, -0.08 * s, -0.12);
+    put(group, screen, side * reach * (1 + Math.cos(fold)), 0.22 * s, -0.1 * s + Math.abs(side) * reach * Math.sin(fold));
   });
   return finish(group, 0.04);
 }
@@ -631,32 +601,55 @@ function buildWork(world: FloatWorld) {
 /** How far the laptop's lid leans back from upright. */
 const LID_OPEN = -0.3;
 
-/** Software: an open laptop running Connecting Captions. */
+/** A speech bubble with a tail, and its words on the front. */
+function bubble(text: string, w: number, color: string, ink: string, tail: 1 | -1) {
+  const h = w * 0.5;
+  const group = new THREE.Group();
+  const material = mat(color);
+  put(group, plate(w * 1.1, h * 1.12, 0.07 * w, h * 0.34, material), 0, 0, 0);
+  const point = new THREE.Shape();
+  point.moveTo(-0.11 * w, 0);
+  point.lineTo(0.11 * w, 0);
+  point.lineTo(tail * 0.17 * w, -0.2 * w);
+  put(group, new THREE.Mesh(extrude(point, 0.06 * w, 0.006), material), tail * 0.22 * w, -h * 0.5, 0);
+  // The same colour behind the words, unlit, so they stay crisp from any angle.
+  put(group, uiPlane(bubbleTex(text, color, ink), w * 0.98, h * 0.98, h * 0.27), 0, 0, 0.041 * w);
+  return group;
+}
+
+/** Software: an open laptop running Connecting Captions, with the talk coming out of it. */
 function buildProjects(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale;
-  const alu = '#747d90';
+  const alu = metal(SILVER, 0.38, 0.7);
   // Tipped toward you, so the keyboard shows and the base never turns into a line.
   const tilt = new THREE.Group();
   tilt.rotation.x = 0.2;
   put(group, tilt, 0, 0, 0);
   const baseY = -0.44 * s;
-  put(tilt, box(1.58 * s, 0.07 * s, 1.04 * s, alu, 0.35, 0.03), 0, baseY, 0.18 * s);
+  put(tilt, new THREE.Mesh(new RoundedBoxGeometry(1.58 * s, 0.07 * s, 1.04 * s, 3, 0.03 * s), alu), 0, baseY, 0.18 * s);
   const top = baseY + 0.036 * s;
-  const keys = uiPlane(keyboardTex('laptop', 5, 13), 1.36 * s, 0.46 * s, 0.03 * s);
-  keys.rotation.x = -Math.PI / 2;
-  put(tilt, keys, 0, top + 0.002, 0.04 * s);
-  put(tilt, box(0.5 * s, 0.008 * s, 0.3 * s, '#5d6679', 0.5, 0.003), 0, top, 0.47 * s);
+  put(tilt, box(1.4 * s, 0.006 * s, 0.5 * s, '#171c2b', 0.8, 0.003), 0, top, 0.04 * s);
+  put(tilt, keys(13, 5, 1.36 * s, 0.46 * s, 0.018 * s, mat('#465069')), 0, top + 0.003 * s, 0.04 * s);
+  put(tilt, box(0.5 * s, 0.008 * s, 0.3 * s, '#8d97ab', 0.5, 0.003), 0, top, 0.47 * s);
   const lid = new THREE.Group();
   lid.rotation.x = LID_OPEN;
-  put(lid, slab(1.58 * s, 1.02 * s, 0.05 * s, 0.06 * s, alu), 0, 0.52 * s, 0);
-  put(lid, slab(1.5 * s, 0.94 * s, 0.012 * s, 0.04 * s, '#0b0e16'), 0, 0.52 * s, 0.026 * s);
-  const screen = uiPlane(captionsTex(0), 1.44 * s, 0.864 * s, 0.025 * s);
-  put(lid, screen, 0, 0.52 * s, 0.035 * s);
+  put(lid, plate(1.58 * s, 1.02 * s, 0.045 * s, 0.06 * s, alu), 0, 0.52 * s, 0);
+  put(lid, slab(1.52 * s, 0.96 * s, 0.012 * s, 0.045 * s, '#0b0e16'), 0, 0.52 * s, 0.024 * s);
+  const screen = uiPlane(captionsTex(0), 1.46 * s, 0.876 * s, 0.03 * s);
+  put(lid, screen, 0, 0.52 * s, 0.033 * s);
   put(tilt, lid, 0, top, -0.31 * s);
-  const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.026 * s, 0.026 * s, 1.3 * s, 12), mat('#4a5061'));
+  const hinge = tube(0.026 * s, 0.026 * s, 1.3 * s, mat('#4a5061'), 12);
   hinge.rotation.z = Math.PI / 2;
   put(tilt, hinge, 0, top, -0.31 * s);
+  // What was said, and what it became.
+  const said = bubble('Hello', 0.52 * s, '#3f74dc', '#ffffff', -1);
+  said.rotation.set(0, -0.12, 0.05);
+  put(group, said, 0.3 * s, 0.72 * s, -0.22 * s);
+  const became = bubble('안녕', 0.46 * s, '#efb949', '#2a1a06', -1);
+  became.rotation.set(0, -0.18, -0.06);
+  put(group, became, 0.82 * s, 0.5 * s, 0.02 * s);
+  bob(group, said, became);
   // The talk goes on: a new caption every few seconds, sooner while you look.
   const face = screen.material as THREE.MeshBasicMaterial;
   let shown = 0;
@@ -672,95 +665,118 @@ function buildProjects(world: FloatWorld) {
   return finish(group, 0.22);
 }
 
-/** HAIT: a chalkboard, with books, chalk and an apple on its tray. */
+/** A graduate's cap, in the school's navy with a gold tassel. */
+function gradCap(s: number) {
+  const cap = new THREE.Group();
+  const cloth = mat('#22327a');
+  put(cap, tube(0.17 * s, 0.185 * s, 0.13 * s, mat('#182458'), 32), 0, -0.07 * s, 0);
+  const board = new THREE.Mesh(new RoundedBoxGeometry(0.5 * s, 0.032 * s, 0.5 * s, 2, 0.012 * s), cloth);
+  board.rotation.y = Math.PI / 4;
+  put(cap, board, 0, 0.01 * s, 0);
+  const gold = mat('#d9a02c');
+  put(cap, new THREE.Mesh(new THREE.SphereGeometry(0.024 * s, 12, 10), gold), 0, 0.03 * s, 0);
+  const cord = tube(0.008 * s, 0.008 * s, 0.3 * s, gold, 8);
+  cord.rotation.z = Math.PI / 2;
+  cord.rotation.y = -0.75;
+  put(cap, cord, 0.11 * s, 0.03 * s, 0.1 * s);
+  put(cap, tube(0.008 * s, 0.008 * s, 0.14 * s, gold, 8), 0.22 * s, -0.04 * s, 0.205 * s);
+  put(cap, tube(0.016 * s, 0.03 * s, 0.1 * s, gold, 12), 0.22 * s, -0.15 * s, 0.205 * s);
+  return cap;
+}
+
+/** HAIT: the classroom board, wearing a graduate's cap. Opened, it links to the school's site. */
 function buildHait(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale;
-  const wood = '#6d4826';
-  put(group, box(1.92 * s, 1.22 * s, 0.08 * s, wood, 0.65, 0.03), 0, 0.16 * s, 0);
-  put(group, uiPlane(chalkTex(), 1.74 * s, 1.04 * s, 0.015 * s), 0, 0.16 * s, 0.042 * s);
+  const wood = '#7a4c26';
+  put(group, box(1.92 * s, 1.22 * s, 0.09 * s, wood, 0.65, 0.035), 0, 0.16 * s, 0);
+  put(group, uiPlane(chalkTex(), 1.74 * s, 1.04 * s, 0.02 * s), 0, 0.16 * s, 0.047 * s);
   const trayTop = -0.45 * s;
-  put(group, box(1.98 * s, 0.06 * s, 0.36 * s, wood, 0.6, 0.025), 0, trayTop - 0.03 * s, 0.15 * s);
-  // Books stacked on the tray, each turned a little.
+  put(group, box(1.98 * s, 0.06 * s, 0.38 * s, wood, 0.6, 0.025), 0, trayTop - 0.03 * s, 0.16 * s);
+  const cap = gradCap(s * 1.25);
+  cap.rotation.set(0.42, 0.1, 0.24);
+  put(group, cap, -0.84 * s, 0.7 * s, 0.14 * s);
+  // Books in the school's red, navy and gold, stacked on the tray.
   let y = trayTop;
   ;[
-    ['#9c3226', 0.085, 0.52, 0.05],
-    ['#2a5690', 0.07, 0.47, -0.07],
-    ['#c98a1e', 0.06, 0.42, 0.1],
+    ['#a81f36', 0.1, 0.56, 0.05],
+    ['#25377f', 0.085, 0.5, -0.07],
+    ['#c98a1e', 0.07, 0.44, 0.1],
   ].forEach(([color, thick, wide, turn]) => {
     const h = (thick as number) * s;
     const w = (wide as number) * s;
     const book = new THREE.Group();
-    put(book, box(w, h, 0.25 * s, color as string, 0.65, 0.012), 0, 0, 0);
-    // Spines face out, each with a pale title and two bands.
-    put(book, box(w * 0.4, h * 0.3, 0.006 * s, '#f1ead8', 0.8, 0.002), 0, 0, 0.124 * s);
-    for (const at of [-0.38, 0.38]) put(book, box(0.014 * s, h * 0.98, 0.006 * s, '#f1ead8', 0.8, 0.002), at * w, 0, 0.124 * s);
+    // Pages between two covers, and a rounded spine facing out.
+    put(book, box(w * 0.97, h * 0.72, 0.25 * s, '#efe7d2', 0.8, 0.006), 0, 0, -0.006 * s);
+    for (const side of [-1, 1]) put(book, box(w, h * 0.16, 0.27 * s, color as string, 0.65, 0.006), 0, side * h * 0.42, 0);
+    put(book, box(w, h, 0.03 * s, color as string, 0.65, 0.014), 0, 0, 0.125 * s);
+    for (const at of [-0.36, 0.36]) put(book, box(0.02 * s, h * 0.98, 0.006 * s, '#f0d48a', 0.8, 0.002), at * w, 0, 0.14 * s);
     book.rotation.y = turn as number;
-    put(group, book, -0.58 * s, y + h / 2, 0.17 * s);
+    put(group, book, -0.56 * s, y + h / 2, 0.18 * s);
     y += h;
-  });
-  ;[
-    ['#f7f3e6', 0.02, 0.24, 0.25],
-    ['#e9c46a', 0.2, 0.2, -0.3],
-  ].forEach(([color, x, z, turn]) => {
-    const chalk = new THREE.Mesh(new THREE.CylinderGeometry(0.017 * s, 0.017 * s, 0.15 * s, 10), mat(color as string));
-    chalk.rotation.set(Math.PI / 2, 0, Math.PI / 2 + (turn as number));
-    put(group, chalk, (x as number) * s, trayTop + 0.017 * s, (z as number) * s);
   });
   const apple = new THREE.Group();
   // Two overlapping lobes and a dimple read as an apple; one ball reads as a ball.
   const skin = mat('#b81d1f');
   for (const side of [-1, 1]) {
-    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.088 * s, 20, 16), skin);
+    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.1 * s, 24, 18), skin);
     lobe.scale.set(0.95, 1, 1.02);
-    put(apple, lobe, side * 0.022 * s, 0, 0);
+    put(apple, lobe, side * 0.025 * s, 0, 0);
   }
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008 * s, 0.01 * s, 0.07 * s, 8), mat('#5a3a22'));
+  const stem = tube(0.009 * s, 0.011 * s, 0.08 * s, mat('#5a3a22'), 8);
   stem.rotation.z = -0.2;
-  put(apple, stem, 0.004 * s, 0.105 * s, 0);
-  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.045 * s, 14, 10), mat('#358048'));
+  put(apple, stem, 0.004 * s, 0.12 * s, 0);
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.052 * s, 14, 10), mat('#358048'));
   leaf.scale.set(1, 0.22, 0.5);
   leaf.rotation.z = 0.45;
-  put(apple, leaf, 0.052 * s, 0.128 * s, 0);
-  put(group, apple, 0.7 * s, trayTop + 0.088 * s, 0.19 * s);
+  put(apple, leaf, 0.06 * s, 0.146 * s, 0);
+  put(group, apple, 0.72 * s, trayTop + 0.1 * s, 0.2 * s);
   return finish(group, 0.08);
 }
 
-/** local-host: a small iMac whose screen is the robot's face. It stays on the machine. */
+/** local-host: a little desktop computer with a face. It stays on the machine. */
 function buildLocalhost(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale * 1.05;
-  const alu = mat('#8a93a5');
-  // Foot and stand
-  put(group, box(0.44 * s, 0.03 * s, 0.3 * s, '#8a93a5', 0.4, 0.014), 0, -0.55 * s, -0.02);
-  const stand = box(0.2 * s, 0.24 * s, 0.03 * s, '#8a93a5', 0.4, 0.01);
-  stand.rotation.x = -0.14;
-  put(group, stand, 0, -0.44 * s, -0.08);
-  // One rounded shell in a painted green, with a paler chin, black glass and the face.
-  put(group, slab(1.08 * s, 0.92 * s, 0.09 * s, 0.075 * s, '#448a63'), 0, 0.05 * s, -0.045 * s);
-  put(group, slab(0.99 * s, 0.6 * s, 0.014 * s, 0.045 * s, '#0a0f0c'), 0, 0.17 * s, 0.002 * s);
-  put(group, uiPlane(localhostScreenTex(), 0.95 * s, 0.56 * s, 0.03 * s), 0, 0.17 * s, 0.0115 * s);
-  // Speaker slots on the chin
-  for (let i = 0; i < 6; i++) {
-    put(group, box(0.014 * s, 0.07 * s, 0.01 * s, '#1f4a34', 0.7, 0.004), (0.3 + i * 0.032) * s, -0.29 * s, 0.001 * s);
+  const shell = (w: number, h: number, d: number, r: number, color: string) =>
+    new THREE.Mesh(new RoundedBoxGeometry(w * s, h * s, d * s, 5, r * s), mat(color));
+  const green = '#3f8f64';
+  const deep = '#28633f';
+  put(group, shell(1.08, 1.02, 0.62, 0.13, green), 0, 0.06 * s, -0.12 * s);
+  put(group, shell(0.86, 0.12, 0.5, 0.05, deep), 0, -0.48 * s, -0.12 * s);
+  // Round feet and ears.
+  for (const side of [-1, 1]) {
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.13 * s, 22, 16), mat(deep));
+    foot.scale.set(1.15, 0.55, 1.3);
+    put(group, foot, side * 0.27 * s, -0.56 * s, 0.02 * s);
+    const ear = tube(0.13 * s, 0.13 * s, 0.09 * s, metal(SILVER), 32);
+    ear.rotation.z = Math.PI / 2;
+    put(group, ear, side * 0.565 * s, 0.14 * s, -0.12 * s);
+    const cap = tube(0.075 * s, 0.075 * s, 0.05 * s, mat('#d9a02c'), 28);
+    cap.rotation.z = Math.PI / 2;
+    put(group, cap, side * 0.62 * s, 0.14 * s, -0.12 * s);
   }
-  // Eyes glow on top of the screen so they can pulse.
+  // A raised rim, dark glass, and a face made of light.
+  put(group, plate(0.92 * s, 0.68 * s, 0.05 * s, 0.13 * s, mat('#a9d8bd')), 0, 0.16 * s, 0.19 * s);
+  put(group, plate(0.84 * s, 0.6 * s, 0.02 * s, 0.1 * s, mat('#0a1510', 0.95, 0)), 0, 0.16 * s, 0.212 * s);
+  const faceZ = 0.226 * s;
   const eyeMat = glow('#c8f5d4', 1.1);
-  const eyeL = new THREE.Mesh(new THREE.CircleGeometry(0.035 * s, 16), eyeMat);
-  const eyeR = new THREE.Mesh(new THREE.CircleGeometry(0.035 * s, 16), eyeMat);
-  put(group, eyeL, -0.135 * s, 0.25 * s, 0.0155 * s);
-  put(group, eyeR, 0.135 * s, 0.25 * s, 0.0155 * s);
-  // Blinks every few seconds, and more often while you look at it. A lid the
-  // colour of the screen covers each drawn eye; the glowing pupil squeezes to a slit.
-  const lidMat = new THREE.MeshBasicMaterial({ color: linear('#121f17'), toneMapped: false });
-  const lids = [-0.135, 0.135].map((x) => {
-    const lid = new THREE.Mesh(new THREE.PlaneGeometry(0.112 * s, 0.138 * s), lidMat);
-    put(group, lid, x * s, 0.2316 * s, 0.0135 * s);
-    lid.visible = false;
-    return lid;
+  const eyeY = 0.21 * s;
+  const eyes = [-0.17, 0.17].map((x) => {
+    const eye = new THREE.Mesh(new THREE.ShapeGeometry(roundRect(0.13 * s, 0.2 * s, 0.062 * s), 10), eyeMat);
+    put(group, eye, x * s, eyeY, faceZ);
+    eye.userData.x = x * s;
+    return eye;
   });
-  const eyeY = 0.25 * s;
-  const lidY = 0.2316 * s;
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.085 * s, 0.014 * s, 8, 24, Math.PI * 0.7), eyeMat);
+  smile.rotation.z = Math.PI * 1.15;
+  put(group, smile, 0, 0.09 * s, faceZ);
+  // Disk slot and power light below the screen.
+  put(group, box(0.34 * s, 0.035 * s, 0.02 * s, '#143524', 0.7, 0.006), 0.2 * s, -0.3 * s, 0.187 * s);
+  const power = new THREE.Mesh(new THREE.SphereGeometry(0.026 * s, 14, 10), glow('#f0c45e', 0.9));
+  put(group, power, -0.34 * s, -0.3 * s, 0.186 * s);
+  // Blinks every few seconds, and more often while you look at it. Between
+  // blinks it glances from side to side.
   let blinkAt = -1;
   let nextBlink = 0;
   animate(group, (t, _dt, active) => {
@@ -776,58 +792,59 @@ function buildLocalhost(world: FloatWorld) {
         nextBlink = t + (active ? 1.6 + Math.random() * 1.2 : 4 + Math.random() * 3);
       } else c = Math.sin(Math.PI * u);
     }
-    for (const lid of lids) {
-      lid.visible = c > 0.02;
-      lid.scale.y = Math.max(0.001, c);
-    }
-    for (const eye of [eyeL, eyeR]) {
-      eye.scale.y = 1 - 0.85 * c;
-      eye.position.y = eyeY + (lidY - eyeY) * c;
+    const glance = Math.sin(t * 0.7) * Math.abs(Math.sin(t * 0.31)) * 0.035 * s;
+    for (const eye of eyes) {
+      eye.scale.y = 1 - 0.9 * c;
+      eye.position.x = (eye.userData.x as number) + glance;
     }
   });
-  // The antenna stays: it's the robot's signature. It is planted in the shell
-  // and sways from its foot, so it never comes loose.
+  // The antenna is the robot's signature. It is planted in the shell and sways
+  // from its foot, so it never comes loose.
   const antenna = new THREE.Group();
-  put(antenna, new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.036 * s, 0.03 * s, 14), alu), 0, 0.01 * s, 0);
-  put(antenna, new THREE.Mesh(new THREE.CylinderGeometry(0.012 * s, 0.014 * s, 0.2 * s, 10), alu), 0, 0.11 * s, 0);
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.046 * s, 18, 14), glow('#e9b44c', 0.55));
-  put(antenna, tip, 0, 0.235 * s, 0);
-  put(group, antenna, 0.34 * s, 0.505 * s, -0.045 * s);
+  const steel = metal(SILVER);
+  put(antenna, tube(0.045 * s, 0.055 * s, 0.04 * s, steel, 18), 0, 0.01 * s, 0);
+  put(antenna, tube(0.014 * s, 0.016 * s, 0.2 * s, steel, 10), 0, 0.11 * s, 0);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.062 * s, 20, 16), glow('#e9b44c', 0.55));
+  put(antenna, tip, 0, 0.25 * s, 0);
+  put(group, antenna, 0, 0.57 * s, -0.12 * s);
   let lively = 0;
   animate(group, (t, dt, active) => {
     lively += ((active ? 1 : 0) - lively) * Math.min(1, dt * 4);
     antenna.rotation.z = Math.sin(t * (1.5 + lively * 0.1)) * (0.05 + 0.07 * lively);
   });
-  // Power light on the chin
-  const power = new THREE.Mesh(new THREE.CircleGeometry(0.016 * s, 14), glow('#f0c45e', 0.9));
-  put(group, power, -0.4 * s, -0.29 * s, 0.003 * s);
   return finish(group, 0.2, [eyeMat, tip.material as THREE.Material, power.material as THREE.Material]);
 }
 
-/** PhoneCoding: an iPhone running Studio. */
+/** PhoneCoding: a phone listening in Studio, and the code it wrote floating off the glass. */
 function buildPhone(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale * 1.12;
-  const metal = '#5f6779';
-  put(group, slab(0.78 * s, 1.62 * s, 0.11 * s, 0.13 * s, metal), 0, 0, 0);
-  put(group, slab(0.735 * s, 1.575 * s, 0.016 * s, 0.11 * s, '#05070c'), 0, 0, 0.052 * s);
+  const titanium = metal('#aab0be', 0.3, 0.9);
+  put(group, plate(0.8 * s, 1.64 * s, 0.11 * s, 0.14 * s, titanium), 0, 0, 0);
+  put(group, slab(0.75 * s, 1.59 * s, 0.016 * s, 0.118 * s, '#05070c'), 0, 0, 0.052 * s);
   // The screen canvas is 420 × 920; the camera cutout and home bar are part of it.
-  const w = 0.69 * s;
+  const w = 0.71 * s;
   const h = w * (920 / 420);
-  put(group, uiPlane(phoneUiTex(), w, h, 0.09 * s), 0, 0, 0.0615 * s);
+  put(group, uiPlane(phoneUiTex(), w, h, 0.098 * s), 0, 0, 0.0615 * s);
   // Side buttons, set into the frame.
   ;[
     [-1, 0.46, 0.07],
     [-1, 0.32, 0.12],
     [-1, 0.16, 0.12],
     [1, 0.26, 0.18],
-  ].forEach(([side, y, tall]) => put(group, box(0.03 * s, tall * s, 0.045 * s, metal, 0.4, 0.01), side * 0.387 * s, y * s, 0));
+  ].forEach(([side, y, tall]) => put(group, plate(0.03 * s, tall * s, 0.045 * s, 0.01 * s, titanium), side * 0.397 * s, y * s, 0));
+  const card = new THREE.Group();
+  put(card, plate(0.76 * s, 0.55 * s, 0.04 * s, 0.05 * s, metal('#7f8cb8', 0.4, 0.5)), 0, 0, 0);
+  put(card, uiPlane(diffTex(), 0.72 * s, 0.514 * s, 0.04 * s), 0, 0, 0.022 * s);
+  card.rotation.set(0, -0.14, -0.05);
+  put(group, card, 0.5 * s, -0.02 * s, 0.24 * s);
+  bob(group, card);
   // Point at it and Studio starts listening: rings pulse out of the mic button.
   const ringFrom = linear('#6b9fff');
-  const ringTo = linear('#10131c');
+  const ringTo = linear('#12172c');
   const rings = [0, 0.5].map((phase) => {
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.134 * s, 0.147 * s, 48),
+      new THREE.RingGeometry(0.155 * s, 0.168 * s, 48),
       new THREE.MeshBasicMaterial({ color: ringFrom.clone(), toneMapped: false }),
     );
     put(group, ring, 0, (0.5 - MIC_Y / 920) * h, 0.0635 * s);
@@ -841,15 +858,18 @@ function buildPhone(world: FloatWorld) {
     for (const ring of rings) {
       const u = (t * 0.85 + (ring.userData.phase as number)) % 1;
       ring.visible = listen > 0.02;
-      ring.scale.setScalar(1 + 0.6 * u);
+      ring.scale.setScalar(1 + 0.5 * u);
       (ring.material as THREE.MeshBasicMaterial).color.copy(ringFrom).lerp(ringTo, 1 - (1 - u) * listen);
     }
   });
   return finish(group, -0.28, [], 0.1);
 }
 
-function bronze(hex: string, rough = 0.4) {
-  return mat(hex, rough, 0.48);
+/** Cast bronze: warm, and polished where hands would reach. */
+function bronze(hex: string, rough = 0.46) {
+  const material = metal(hex, rough, 0.75);
+  material.envMapIntensity = 0.55;
+  return material;
 }
 
 function trophyPlaqueTex() {
@@ -876,12 +896,12 @@ function buildMarine(s: number) {
   // Rounded armour: big shoulder pads, a domed helmet and a rifle read as a
   // marine at a glance, where all-box shapes read as a toy robot.
   const marine = new THREE.Group();
-  const armor = '#573b1d';
-  const dark = '#2b1b0b';
-  const lite = '#7d5a2c';
+  const armor = '#8a5c2c';
+  const dark = '#5c3d1c';
+  const lite = '#b5803f';
   const cyl = (top: number, bottom: number, h: number, color: string) =>
-    new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, h, 14), bronze(color, 0.36));
-  const ball = (r: number, color: string) => new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), bronze(color, 0.34));
+    new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, h, 14), bronze(color));
+  const ball = (r: number, color: string) => new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), bronze(color));
   put(marine, cyl(0.05 * s, 0.06 * s, 0.05 * s, dark), -0.07 * s, 0.03 * s, 0.02 * s);
   put(marine, cyl(0.05 * s, 0.06 * s, 0.05 * s, dark), 0.07 * s, 0.03 * s, 0.02 * s);
   put(marine, cyl(0.04 * s, 0.048 * s, 0.17 * s, armor), -0.065 * s, 0.14 * s, 0);
@@ -939,7 +959,11 @@ function flare(top: number, bottom: number, h: number, color: string) {
   const geometry = new THREE.CylinderGeometry(top / Math.SQRT2, bottom / Math.SQRT2, h, 4, 1).toNonIndexed();
   geometry.rotateY(Math.PI / 4);
   geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, mat(color));
+  return new THREE.Mesh(geometry, bronze(color));
+}
+
+function block(w: number, h: number, d: number, color: string, radius: number) {
+  return new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), bronze(color));
 }
 
 /** D22 archive: the 1999 StarCraft trophy, after the photo on the archive's front page.
@@ -947,36 +971,36 @@ function flare(top: number, bottom: number, h: number, color: string) {
 function buildArchive(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale;
-  const armor = '#4a3219';
-  const dark = '#24170a';
-  const lite = '#6b4c26';
+  const armor = '#7d5027';
+  const dark = '#4a3015';
+  const lite = '#a06a34';
   // From the floor up. `y` is the top of what has been placed so far.
   let y = -0.94 * s;
   const stack = (part: THREE.Mesh, h: number) => {
     put(group, part, 0, y + (h * s) / 2, 0);
     y += h * s;
   };
-  stack(box(0.92 * s, 0.06 * s, 0.92 * s, lite, 0.4, 0.014), 0.06);
-  stack(flare(0.74 * s, 0.88 * s, 0.14 * s, armor), 0.14);
-  stack(box(0.78 * s, 0.035 * s, 0.78 * s, lite, 0.4, 0.012), 0.035);
+  stack(block(0.92 * s, 0.06 * s, 0.92 * s, lite, 0.014), 0.06);
+  stack(flare(0.74 * s, 0.88 * s, 0.14 * s, '#4f3014'), 0.14);
+  stack(block(0.78 * s, 0.035 * s, 0.78 * s, lite, 0.012), 0.035);
   const plaqueY = y + 0.15 * s;
-  stack(box(0.72 * s, 0.3 * s, 0.72 * s, dark, 0.4, 0.014), 0.3);
+  stack(block(0.72 * s, 0.3 * s, 0.72 * s, dark, 0.014), 0.3);
   put(group, uiPlane(trophyPlaqueTex(), 0.63 * s, 0.27 * s), 0, plaqueY, 0.362 * s);
-  stack(box(0.79 * s, 0.05 * s, 0.79 * s, lite, 0.4, 0.014), 0.05);
-  stack(new THREE.Mesh(new THREE.CylinderGeometry(0.285 * s, 0.33 * s, 0.05 * s, 40), mat(armor)), 0.05);
-  stack(new THREE.Mesh(flutedColumn(0.265 * s, 0.42 * s), mat(armor)), 0.42);
+  stack(block(0.79 * s, 0.05 * s, 0.79 * s, lite, 0.014), 0.05);
+  stack(new THREE.Mesh(new THREE.CylinderGeometry(0.285 * s, 0.33 * s, 0.05 * s, 40), bronze(armor)), 0.05);
+  stack(new THREE.Mesh(flutedColumn(0.265 * s, 0.42 * s), bronze(armor)), 0.42);
   // Capital: a slab resting on two rolls whose scrolled ends face front.
   const rollY = y + 0.012 * s;
   for (const side of [-1, 1]) {
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.075 * s, 0.075 * s, 0.72 * s, 24), mat(armor));
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.075 * s, 0.075 * s, 0.72 * s, 24), bronze(armor));
     roll.rotation.x = Math.PI / 2;
     put(group, roll, side * 0.325 * s, rollY, 0);
-    put(group, new THREE.Mesh(new THREE.TorusGeometry(0.052 * s, 0.012 * s, 8, 24), mat(lite)), side * 0.325 * s, rollY, 0.36 * s);
-    put(group, new THREE.Mesh(new THREE.SphereGeometry(0.022 * s, 12, 10), mat(lite)), side * 0.325 * s, rollY, 0.362 * s);
+    put(group, new THREE.Mesh(new THREE.TorusGeometry(0.052 * s, 0.012 * s, 8, 24), bronze(lite)), side * 0.325 * s, rollY, 0.36 * s);
+    put(group, new THREE.Mesh(new THREE.SphereGeometry(0.022 * s, 12, 10), bronze(lite)), side * 0.325 * s, rollY, 0.362 * s);
   }
-  put(group, box(0.62 * s, 0.1 * s, 0.66 * s, armor, 0.4, 0.02), 0, y + 0.03 * s, 0);
+  put(group, block(0.62 * s, 0.1 * s, 0.66 * s, armor, 0.02), 0, y + 0.03 * s, 0);
   y += 0.075 * s;
-  stack(box(0.84 * s, 0.055 * s, 0.76 * s, lite, 0.4, 0.02), 0.055);
+  stack(block(0.84 * s, 0.055 * s, 0.76 * s, lite, 0.02), 0.055);
   const marine = buildMarine(s);
   marine.scale.setScalar(1.12);
   put(group, marine, 0, y - 0.004 * s, 0);
@@ -984,38 +1008,65 @@ function buildArchive(world: FloatWorld) {
   return finish(group, 0.28, visor ? [visor] : []);
 }
 
-/** Study: the two diplomas. */
+/** A gold seal with a pinked edge, for paper that has been signed. */
+function seal(r: number, ribbon: string) {
+  const group = new THREE.Group();
+  const edge = new THREE.Shape();
+  for (let i = 0; i <= 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    const at = r * (i % 2 ? 0.88 : 1);
+    if (i) edge.lineTo(Math.cos(a) * at, Math.sin(a) * at);
+    else edge.moveTo(at, 0);
+  }
+  const cloth = mat(ribbon);
+  for (const side of [-1, 1]) {
+    const tail = box(r * 0.55, r * 1.5, r * 0.08, ribbon, 0.8, 0.002);
+    tail.material = cloth;
+    tail.rotation.z = side * 0.28;
+    put(group, tail, side * r * 0.36, -r * 1.15, 0);
+  }
+  const gold = metal(GOLD, 0.3, 0.8);
+  put(group, new THREE.Mesh(extrude(edge, r * 0.16, r * 0.03), gold), 0, 0, r * 0.1);
+  put(group, new THREE.Mesh(new THREE.TorusGeometry(r * 0.62, r * 0.05, 8, 32), gold), 0, 0, r * 0.19);
+  return group;
+}
+
+/** Study: the two diplomas, sealed, with one rolled and tied in front. */
 function buildStudy(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale;
-  const trine = diplomaFrame(
-    diplomaTex('Trine University', 'Master of Science', 'Information Studies', 'May 2026', '#1a365d'),
-    0.78 * s,
-    1.04 * s,
-    '#5e3f22',
-  );
-  trine.rotation.y = -0.34;
-  trine.rotation.z = -0.04;
-  put(group, trine, -0.46 * s, 0.04 * s, 0);
-  const trinity = diplomaFrame(
-    diplomaTex('Trinity College', 'Bachelor of Science', 'Computer Science and Mathematics', 'May 2020', '#4a1c24'),
-    0.78 * s,
-    1.04 * s,
-    '#4a2e1a',
-  );
-  trinity.rotation.y = 0.34;
-  trinity.rotation.z = 0.04;
-  put(group, trinity, 0.46 * s, 0.04 * s, 0);
+  const w = 0.8 * s;
+  const h = w * (560 / 420);
+  const framed = (school: string, honor: string, field: string, ink: string, wood: string) => {
+    const frame = new THREE.Group();
+    put(frame, box(w + 0.16 * s, h + 0.16 * s, 0.08 * s, wood, 0.6, 0.03), 0, 0, 0);
+    put(frame, plate(w + 0.05 * s, h + 0.05 * s, 0.03 * s, 0.008 * s, metal(GOLD, 0.34, 0.8)), 0, 0, 0.032 * s);
+    put(frame, uiPlane(diplomaTex(school, honor, field, ink), w, h), 0, 0, 0.049 * s);
+    put(frame, seal(0.095 * s, ink), 0, -h * 0.285, 0.05 * s);
+    return frame;
+  };
+  const trine = framed('Trine University', 'Master of Science', 'Information Studies', '#1a3a78', '#6b4423');
+  trine.rotation.set(0, 0.2, 0.05);
+  put(group, trine, -0.48 * s, 0.1 * s, -0.04 * s);
+  const trinity = framed('Trinity College', 'Bachelor of Science', 'Computer Science and Math', '#7a1f2c', '#4f2f1a');
+  trinity.rotation.set(0, -0.2, -0.05);
+  put(group, trinity, 0.48 * s, 0.1 * s, 0);
+  const scroll = new THREE.Group();
+  const paper = mat('#e6d9b8');
+  const roll = tube(0.1 * s, 0.1 * s, 1.0 * s, paper, 28);
+  const inner = mat('#b9a67c');
+  for (const end of [-1, 1]) put(scroll, new THREE.Mesh(new THREE.TorusGeometry(0.066 * s, 0.022 * s, 8, 24).rotateX(Math.PI / 2), inner), 0, end * 0.497 * s, 0);
+  put(scroll, roll, 0, 0, 0);
+  put(scroll, tube(0.106 * s, 0.106 * s, 0.09 * s, mat('#b3202f'), 28), 0, 0, 0);
+  for (const side of [-1, 1]) {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.055 * s, 0.02 * s, 8, 20), mat('#b3202f'));
+    loop.scale.set(0.8, 1.15, 1);
+    put(scroll, loop, 0.01 * s, side * 0.065 * s, 0.115 * s);
+  }
+  scroll.rotation.z = Math.PI / 2 + 0.1;
+  put(group, scroll, 0, -0.66 * s, 0.26 * s);
   bob(group, trine, trinity);
   return finish(group, 0.12);
-}
-
-function diplomaFrame(tex: THREE.Texture | null, w: number, h: number, wood: string) {
-  const frame = new THREE.Group();
-  put(frame, box(w + 0.12, h + 0.12, 0.07, wood, 0.6, 0.025), 0, 0, 0);
-  put(frame, box(w + 0.03, h + 0.03, 0.02, '#d9a441', 0.35, 0.006), 0, 0, 0.029);
-  put(frame, uiPlane(tex, w, h), 0, 0, 0.041);
-  return frame;
 }
 
 /** The Legend badge's corners on its 246 × 278 art, clockwise from the top. */
@@ -1029,7 +1080,7 @@ function buildPlay(world: FloatWorld) {
     BADGE.corners.map(([x, y]) => new THREE.Vector2((x - BADGE.w / 2) * unit, (BADGE.h / 2 - y) * unit)),
   );
   const depth = 26 * unit;
-  put(group, new THREE.Mesh(extrude(shape, depth, 3 * unit), mat('#5a3414')), 0, 0, 0);
+  put(group, new THREE.Mesh(extrude(shape, depth, 5 * unit), metal('#b9752f', 0.3, 0.85)), 0, 0, 0);
   const geometry = new THREE.ShapeGeometry(shape);
   const at = geometry.attributes.position;
   const uv = geometry.attributes.uv as THREE.BufferAttribute;
@@ -1046,261 +1097,202 @@ function buildPlay(world: FloatWorld) {
     front.needsUpdate = true;
   });
   const face = new THREE.Mesh(geometry, front);
-  face.scale.setScalar(0.985);
+  // Inside the bevel, so a clean metal rim shows all the way round.
+  face.scale.setScalar(0.955);
   put(group, face, 0, 0, depth / 2 + 0.002);
   return finish(group, 0.1);
 }
 
-function notebookTex() {
-  return canvasTex('tutoring-notebook', 768, 480, (ctx, w, h) => {
-    const half = w / 2;
-    ctx.fillStyle = '#f6f2e8';
+/** The notebook's cover: one curve, drawn big. */
+function coverTex() {
+  return canvasTex('tutoring-cover', 480, 640, (ctx, w, h) => {
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#2f9a72');
+    bg.addColorStop(1, '#1a6148');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
-    // Left page: graph paper and a parabola.
-    ctx.strokeStyle = 'rgba(80,120,160,0.18)';
-    ctx.lineWidth = 1;
-    for (let x = 24; x < half - 16; x += 24) {
-      ctx.beginPath();
-      ctx.moveTo(x, 20);
-      ctx.lineTo(x, h - 20);
-      ctx.stroke();
-    }
-    for (let y = 20; y < h - 16; y += 24) {
-      ctx.beginPath();
-      ctx.moveTo(20, y);
-      ctx.lineTo(half - 20, y);
-      ctx.stroke();
-    }
-    const ox = half / 2;
-    const oy = h * 0.72;
-    ctx.strokeStyle = '#3a4558';
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(28, oy);
-    ctx.lineTo(half - 28, oy);
-    ctx.moveTo(ox, 28);
-    ctx.lineTo(ox, h - 28);
+    for (let x = 40; x < w; x += 40) ctx.moveTo(x, 0), ctx.lineTo(x, h);
+    for (let y = 40; y < h; y += 40) ctx.moveTo(0, y), ctx.lineTo(w, y);
     ctx.stroke();
-    ctx.strokeStyle = '#2f8a66';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#f6f2e8';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 6;
     ctx.beginPath();
-    for (let px = -150; px <= 150; px += 4) {
-      const y = oy - (px * px) / 70;
-      if (px === -150) ctx.moveTo(ox + px, y);
-      else ctx.lineTo(ox + px, y);
-    }
+    ctx.moveTo(60, 480);
+    ctx.lineTo(w - 40, 480);
+    ctx.moveTo(300, 210);
+    ctx.lineTo(300, 600);
     ctx.stroke();
-    ctx.fillStyle = '#1f2a3a';
-    ctx.font = 'italic 32px ui-serif, Georgia, serif';
-    ctx.fillText('y = x²', ox + 34, 76);
-    ctx.font = 'italic 24px ui-serif, Georgia, serif';
-    ctx.fillText('dy/dx = 2x', 36, h - 40);
-    // Spine.
-    const spine = ctx.createLinearGradient(half - 22, 0, half + 22, 0);
-    spine.addColorStop(0, 'rgba(0,0,0,0)');
-    spine.addColorStop(0.5, 'rgba(0,0,0,0.22)');
-    spine.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = spine;
-    ctx.fillRect(half - 22, 0, 44, h);
-    // Right page: ruled lines and a short Python loop.
-    ctx.strokeStyle = 'rgba(80,120,160,0.22)';
-    for (let y = 64; y < h - 16; y += 34) {
-      ctx.beginPath();
-      ctx.moveTo(half + 24, y);
-      ctx.lineTo(w - 24, y);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(200,80,80,0.35)';
+    ctx.strokeStyle = '#f5cf63';
+    ctx.lineWidth = 16;
     ctx.beginPath();
-    ctx.moveTo(half + 58, 20);
-    ctx.lineTo(half + 58, h - 20);
+    for (let x = -118; x <= 118; x += 4) ctx.lineTo(300 + x, 480 - (x * x) / 56);
     ctx.stroke();
-    ctx.font = '600 22px ui-monospace, SFMono-Regular, Menlo, monospace';
-    const code: [string, string][] = [
-      ['#7a5aa8', 'def area(xs):'],
-      ['#1f2a3a', '  total = 0'],
-      ['#7a5aa8', '  for x in xs:'],
-      ['#1f2a3a', '    total += x * x'],
-      ['#7a5aa8', '  return total'],
-      ['#2f8a66', '# AP CSA · Python'],
-    ];
-    code.forEach(([color, line], i) => {
-      ctx.fillStyle = color;
-      ctx.fillText(line, half + 70, 58 + i * 34);
-    });
+    words(ctx, 'y = x²', w - 40, 142, `italic 108px ${SERIF}`, '#ffffff', 'right');
   });
 }
 
-function callTex(accent: string) {
-  return canvasTex(`tutoring-call:${accent}`, 480, 300, (ctx, w, h) => {
-    ctx.fillStyle = '#0f141c';
+/** The calculator's display: the same curve's cousin, in LCD green. */
+function lcdTex() {
+  return canvasTex('tutoring-lcd', 480, 300, (ctx, w, h) => {
+    ctx.fillStyle = '#cfe3c0';
     ctx.fillRect(0, 0, w, h);
-    // Two video tiles side by side: tutor and student.
-    const tile = (x: number, skin: string, shirt: string, tint: string) => {
-      const tw = w / 2 - 18;
-      const th = h - 70;
-      ctx.fillStyle = tint;
-      ctx.fillRect(x, 14, tw, th);
-      ctx.fillStyle = shirt;
-      ctx.beginPath();
-      ctx.ellipse(x + tw / 2, 14 + th + 10, tw * 0.34, th * 0.36, 0, Math.PI, 0);
-      ctx.fill();
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.arc(x + tw / 2, 14 + th * 0.42, th * 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#1b1b1b';
-      ctx.beginPath();
-      ctx.arc(x + tw / 2, 14 + th * 0.36, th * 0.2, Math.PI, 0);
-      ctx.fill();
-    };
-    tile(12, '#d9b08c', '#22324a', '#2a3648');
-    tile(w / 2 + 6, '#c99a74', accent, '#33404f');
-    // Call bar: mic, camera, and a live dot in the accent colour.
-    ctx.fillStyle = '#1a212c';
-    ctx.fillRect(0, h - 46, w, 46);
-    ctx.fillStyle = '#e8edf3';
-    [w / 2 - 40, w / 2].forEach((cx) => {
-      ctx.beginPath();
-      ctx.arc(cx, h - 23, 11, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.fillStyle = '#d9534f';
+    ctx.fillStyle = '#7f9a78';
+    ctx.fillRect(20, h / 2 - 2, w - 40, 5);
+    ctx.fillRect(w / 2 - 2, 20, 5, h - 40);
+    ctx.strokeStyle = '#1c3a7a';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 15;
     ctx.beginPath();
-    ctx.arc(w / 2 + 40, h - 23, 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.arc(26, h - 23, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.font = '600 16px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('LIVE', 40, h - 17);
+    for (let x = 28; x <= w - 28; x += 4) ctx.lineTo(x, h / 2 - 92 * Math.sin(((x - w / 2) / (w - 56)) * Math.PI * 3));
+    ctx.stroke();
   });
 }
 
-/** Tutoring: an open notebook (math on the left page, code on the right) and the video call it happens over. */
+const PAD = ['sin', 'cos', 'tan', 'π', '7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '=', '+'];
+/** Tops of the calculator's keys on one sheet, four across and five down. */
+function padTex() {
+  return canvasTex('tutoring-pad', 480, 480, (ctx) => {
+    PAD.forEach((key, i) => {
+      const x = (i % 4) * 120;
+      const y = Math.floor(i / 4) * 96;
+      const op = i % 4 === 3;
+      const [bg, ink] = i < 4 ? ['#3f62b8', '#ffffff'] : key === '=' || op ? ['#e8a63a', '#2a1a06'] : ['#eef0f6', '#1c2338'];
+      ctx.fillStyle = bg;
+      ctx.fillRect(x, y, 120, 96);
+      words(ctx, key, x + 60, y + (i < 3 ? 63 : 70), `700 ${i < 3 ? 46 : 64}px ${SANS}`, ink, 'center');
+    });
+  });
+}
+
+/** Tutoring: a graphing calculator, the notebook it goes with, and a pencil. */
 function buildTutoring(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale * 1.05;
-  const tilt = new THREE.Group();
-  tilt.rotation.x = -0.32;
-  // Cover, then the pages on top of it.
-  put(tilt, box(2.0 * s, 1.26 * s, 0.05 * s, '#1f6248', 0.7, 0.02), 0, 0, -0.04 * s);
-  put(tilt, box(1.92 * s, 1.18 * s, 0.03 * s, '#ece6d8', 0.8), 0, 0, 0);
-  put(tilt, uiPlane(notebookTex(), 1.9 * s, 1.16 * s), 0, 0, 0.017 * s);
-  // Spiral rings down the spine.
-  const ringMat = mat('#9aa3b0', 0.4, 0.4);
-  for (let i = 0; i < 8; i++) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.035 * s, 0.008 * s, 6, 14), ringMat);
-    ring.rotation.y = Math.PI / 2;
-    put(tilt, ring, 0, (-0.5 + i / 7) * 1.0 * s, 0.03 * s);
+  const book = new THREE.Group();
+  const bw = 1.16 * s;
+  const bh = 1.5 * s;
+  put(book, box(bw, bh, 0.04 * s, '#17543e', 0.7, 0.02), 0, 0, -0.07 * s);
+  put(book, box(bw * 0.96, bh * 0.96, 0.1 * s, '#ece6d8', 0.8, 0.01), 0.01 * s, 0, -0.01 * s);
+  put(book, box(bw, bh, 0.03 * s, '#1f6b50', 0.7, 0.014), 0, 0, 0.05 * s);
+  put(book, uiPlane(coverTex(), bw * 0.985, bh * 0.985, 0.025 * s), 0, 0, 0.0665 * s);
+  const wire = metal(SILVER);
+  for (let i = 0; i < 11; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085 * s, 0.013 * s, 8, 20), wire);
+    ring.rotation.x = Math.PI / 2;
+    put(book, ring, -bw / 2 + 0.02 * s, (i / 10 - 0.5) * bh * 0.86, -0.005 * s);
   }
-  put(group, tilt, 0, -0.1 * s, 0);
-  // Pencil lying across the right page.
+  book.rotation.set(0, -0.16, -0.1);
+  put(group, book, 0.3 * s, 0.08 * s, -0.16 * s);
+
+  const calc = new THREE.Group();
+  const cw = 0.8 * s;
+  const ch = 1.42 * s;
+  put(calc, new THREE.Mesh(new RoundedBoxGeometry(cw, ch, 0.17 * s, 4, 0.075 * s), mat('#2c3658')), 0, 0, 0);
+  put(calc, plate(cw * 0.88, 0.5 * s, 0.03 * s, 0.05 * s, mat('#141a2e')), 0, 0.39 * s, 0.082 * s);
+  put(calc, uiPlane(lcdTex(), cw * 0.76, 0.39 * s, 0.02 * s), 0, 0.39 * s, 0.099 * s);
+  const tops: THREE.BufferGeometry[] = [];
+  const caps: THREE.BufferGeometry[] = [];
+  const kw = 0.155 * s;
+  const kh = 0.125 * s;
+  PAD.forEach((_, i) => {
+    const c = i % 4;
+    const r = Math.floor(i / 4);
+    const x = (c - 1.5) * 0.178 * s;
+    const y = 0.045 * s - r * 0.153 * s;
+    caps.push(new RoundedBoxGeometry(kw, kh, 0.06 * s, 2, 0.02 * s).translate(x, y, 0.095 * s));
+    const face = new THREE.ShapeGeometry(roundRect(kw * 0.9, kh * 0.88, 0.022 * s), 5);
+    const at = face.attributes.position;
+    const uv = face.attributes.uv as THREE.BufferAttribute;
+    for (let v = 0; v < at.count; v++) {
+      uv.setXY(v, (c + 0.5 + (at.getX(v) / kw) * 0.96) / 4, 1 - (r + 0.5 - (at.getY(v) / kh) * 0.96) / 5);
+    }
+    tops.push(face.translate(x, y, 0.1262 * s));
+  });
+  put(calc, new THREE.Mesh(mergeBufferGeometries(caps), mat('#9aa3bd')), 0, 0, 0);
+  const pad = padTex();
+  if (pad) put(calc, new THREE.Mesh(mergeBufferGeometries(tops), new THREE.MeshBasicMaterial({ map: pad, toneMapped: false })), 0, 0, 0);
+  calc.rotation.set(-0.06, 0.16, 0.07);
+  put(group, calc, -0.42 * s, -0.12 * s, 0.2 * s);
+
   const pencil = new THREE.Group();
-  put(pencil, new THREE.Mesh(new THREE.CylinderGeometry(0.034 * s, 0.034 * s, 0.9 * s, 6), mat('#d99514', 0.6)), 0, 0, 0);
+  const lay = (r: number, h: number, material: THREE.Material, y: number, seg = 18) => put(pencil, tube(r * s, r * s, h * s, material, seg), 0, y * s, 0);
+  lay(0.046, 0.86, mat('#e0a01c'), 0, 6);
   // Cones point up; the sharpened end is at the bottom, so both are turned over.
-  const wood = new THREE.Mesh(new THREE.ConeGeometry(0.034 * s, 0.13 * s, 12), mat('#ecd3a6', 0.7));
-  const lead = new THREE.Mesh(new THREE.ConeGeometry(0.0135 * s, 0.048 * s, 12), mat('#23262e', 0.6));
+  const wood = new THREE.Mesh(new THREE.ConeGeometry(0.045 * s, 0.15 * s, 18), mat('#ecd3a6'));
+  const lead = new THREE.Mesh(new THREE.ConeGeometry(0.018 * s, 0.06 * s, 14), mat('#23262e'));
   wood.rotation.x = lead.rotation.x = Math.PI;
-  put(pencil, wood, 0, -0.515 * s, 0);
-  put(pencil, lead, 0, -0.558 * s, 0);
-  put(pencil, new THREE.Mesh(new THREE.CylinderGeometry(0.036 * s, 0.036 * s, 0.07 * s, 12), mat('#b9bec6', 0.4, 0.4)), 0, 0.48 * s, 0);
-  const eraser = new THREE.Mesh(new THREE.CylinderGeometry(0.033 * s, 0.033 * s, 0.06 * s, 12), mat('#e07b80', 0.7));
-  put(pencil, eraser, 0, 0.545 * s, 0);
-  pencil.rotation.z = 1.35;
-  pencil.rotation.x = 0.2;
-  put(group, pencil, 0.55 * s, -0.5 * s, 0.38 * s);
-  // The video call, floating up behind the notebook's left corner: it's online.
-  const call = new THREE.Group();
-  put(call, slab(0.98 * s, 0.64 * s, 0.05 * s, 0.04 * s, '#66718a'), 0, 0, -0.03 * s);
-  put(call, uiPlane(callTex(world.accent), 0.92 * s, 0.575 * s, 0.025 * s), 0, 0, 0);
-  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.018 * s, 12), glow(world.accent, 1.1));
-  put(call, lamp, 0, 0.3 * s, 0.002 * s);
-  call.rotation.set(0.04, 0.22, -0.04);
-  put(group, call, -1.02 * s, 0.4 * s, -0.3 * s);
-  bob(group, call);
-  return finish(group, 0.12, [lamp.material as THREE.Material]);
+  put(pencil, wood, 0, -0.505 * s, 0);
+  put(pencil, lead, 0, -0.553 * s, 0);
+  lay(0.049, 0.08, metal(SILVER), 0.46);
+  lay(0.045, 0.07, mat('#e07b80'), 0.53);
+  pencil.rotation.z = -0.62;
+  put(group, pencil, 0.62 * s, -0.42 * s, 0.16 * s);
+  bob(group, pencil);
+  return finish(group, 0.12);
 }
 
 function contractTex() {
   return canvasTex('contract-sow', 400, 520, (ctx, w, h) => {
-    ctx.fillStyle = '#fbf8f1';
+    ctx.fillStyle = '#fdfaf3';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#1f2a3a';
-    ctx.font = '700 38px ui-serif, Georgia, serif';
-    ctx.fillText('Statement of Work', 30, 60, w - 60);
-    ctx.font = '600 18px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillStyle = '#8a6a4a';
-    ctx.fillText('FIXED PRICE · REMOTE', 30, 92);
-    ctx.fillStyle = '#c9bfae';
-    for (let i = 0; i < 6; i++) {
-      const y = 120 + i * 32;
-      ctx.fillRect(30, y, i % 3 === 2 ? 210 : w - 60, 9);
-    }
-    ctx.fillStyle = '#1f2a3a';
-    ctx.font = '600 21px ui-sans-serif, system-ui, sans-serif';
-    ['Scope', 'Audit', 'Build', 'Launch'].forEach((step, i) => {
-      ctx.fillText(`${i + 1}. ${step}`, 30 + (i % 2) * 170, 340 + Math.floor(i / 2) * 34);
-    });
-    ctx.strokeStyle = '#3a4558';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(30, h - 44);
-    ctx.lineTo(w - 30, h - 44);
-    ctx.stroke();
-    ctx.strokeStyle = '#2c4a8a';
-    ctx.lineWidth = 4;
+    words(ctx, 'Contract', 34, 92, `700 74px ${SERIF}`, '#1f2a3a', 'left', w - 68);
+    [w - 68, w - 68, 240].forEach((wide, i) => pill(ctx, 34, 136 + i * 46, wide, 18, 9, '#cfc6b4'));
+    ctx.fillStyle = '#3a4558';
+    ctx.fillRect(34, h - 62, 232, 4);
+    ctx.strokeStyle = '#2348a8';
+    ctx.lineWidth = 9;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(44, h - 54);
-    ctx.bezierCurveTo(70, h - 92, 90, h - 30, 116, h - 66);
-    ctx.bezierCurveTo(134, h - 88, 150, h - 46, 176, h - 60);
-    ctx.bezierCurveTo(196, h - 70, 214, h - 52, 236, h - 58);
+    ctx.moveTo(44, h - 86);
+    ctx.bezierCurveTo(66, h - 190, 104, h - 170, 84, h - 96);
+    ctx.bezierCurveTo(108, h - 150, 134, h - 140, 132, h - 92);
+    ctx.bezierCurveTo(158, h - 140, 176, h - 120, 184, h - 92);
+    ctx.bezierCurveTo(204, h - 116, 222, h - 88, 252, h - 104);
     ctx.stroke();
   });
 }
 
-/** Contract work: a briefcase with a signed statement of work leaning on it. */
+/** Contract work: a leather briefcase with a signed, sealed contract in front. */
 function buildContract(world: FloatWorld) {
   const group = new THREE.Group();
   const s = world.scale * 1.05;
-  const leather = '#5e341c';
-  const trim = '#371c0e';
-  const brass = '#b98228';
-  const caseGroup = new THREE.Group();
-  put(caseGroup, box(1.5 * s, 1.0 * s, 0.4 * s, leather, 0.7, 0.07), 0, 0, 0);
-  put(caseGroup, box(1.515 * s, 0.045 * s, 0.415 * s, trim, 0.7, 0.02), 0, 0.2 * s, 0);
-  // Handle: a leather grip held by two brass mounts.
-  const grip = new THREE.TorusGeometry(0.19 * s, 0.036 * s, 12, 28, Math.PI);
-  put(caseGroup, new THREE.Mesh(grip, mat(trim)), 0, 0.51 * s, 0);
-  ;[-0.19, 0.19].forEach((x) => put(caseGroup, box(0.1 * s, 0.05 * s, 0.12 * s, brass, 0.4, 0.014), x * s, 0.51 * s, 0));
-  // Clasps
-  ;[-0.45, 0.45].forEach((x) => {
-    put(caseGroup, box(0.16 * s, 0.15 * s, 0.035 * s, brass, 0.4, 0.014), x * s, 0.2 * s, 0.212 * s);
-    put(caseGroup, box(0.035 * s, 0.06 * s, 0.02 * s, trim, 0.4, 0.008), x * s, 0.185 * s, 0.23 * s);
-  });
-  caseGroup.rotation.y = -0.28;
-  put(group, caseGroup, -0.18 * s, -0.08 * s, -0.1 * s);
+  const leather = '#74401f';
+  const trim = '#3f2010';
+  const brass = metal(GOLD, 0.28, 0.85);
+  const bag = new THREE.Group();
+  put(bag, new THREE.Mesh(new RoundedBoxGeometry(1.52 * s, 1.0 * s, 0.44 * s, 4, 0.09 * s), mat(leather)), 0, 0, 0);
+  // The flap folds over the front and dips in the middle.
+  const flap = new THREE.Shape();
+  flap.moveTo(-0.7 * s, 0.44 * s);
+  flap.lineTo(0.7 * s, 0.44 * s);
+  flap.lineTo(0.7 * s, 0.1 * s);
+  flap.quadraticCurveTo(0.68 * s, 0.0, 0.5 * s, -0.02 * s);
+  flap.quadraticCurveTo(0, -0.14 * s, -0.5 * s, -0.02 * s);
+  flap.quadraticCurveTo(-0.68 * s, 0.0, -0.7 * s, 0.1 * s);
+  put(bag, new THREE.Mesh(extrude(flap, 0.05 * s, 0.014 * s), mat('#8a4d27')), 0, 0, 0.225 * s);
+  // Straps run over the flap to a buckle each.
+  for (const x of [-0.42, 0.42]) {
+    put(bag, box(0.13 * s, 0.72 * s, 0.03 * s, trim, 0.7, 0.012), x * s, 0.1 * s, 0.262 * s);
+    put(bag, plate(0.2 * s, 0.17 * s, 0.03 * s, 0.03 * s, brass), x * s, -0.06 * s, 0.278 * s);
+    put(bag, box(0.12 * s, 0.09 * s, 0.02 * s, trim, 0.7, 0.008), x * s, -0.06 * s, 0.292 * s);
+    put(bag, box(0.02 * s, 0.13 * s, 0.02 * s, GOLD, 0.7, 0.006), x * s, -0.06 * s, 0.302 * s);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05 * s, 0.014 * s, 8, 20), brass);
+    put(bag, ring, Math.sign(x) * 0.21 * s, 0.53 * s, 0);
+  }
+  put(bag, new THREE.Mesh(new THREE.TorusGeometry(0.21 * s, 0.045 * s, 14, 32, Math.PI), mat(trim)), 0, 0.55 * s, 0);
+  bag.rotation.y = -0.24;
+  put(group, bag, -0.2 * s, -0.08 * s, -0.1 * s);
   // The signed contract, standing in front at an angle.
   const doc = new THREE.Group();
-  put(doc, box(0.74 * s, 0.96 * s, 0.01 * s, '#e8e2d4', 0.8), 0, 0, -0.008 * s);
-  put(doc, uiPlane(contractTex(), 0.72 * s, 0.94 * s), 0, 0, 0);
-  doc.rotation.set(-0.08, 0.32, 0.06);
-  put(group, doc, 0.6 * s, -0.12 * s, 0.32 * s);
-  // The pen has just finished the signature: nib on the line, barrel clear of the text.
-  // It belongs to the page, so the two drift together.
-  const pen = new THREE.Group();
-  const nib = new THREE.Mesh(new THREE.ConeGeometry(0.022 * s, 0.075 * s, 12), mat(brass));
-  nib.rotation.x = Math.PI;
-  put(pen, nib, 0, 0.0375 * s, 0);
-  put(pen, new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.022 * s, 0.24 * s, 14), mat('#27407c')), 0, 0.195 * s, 0);
-  put(pen, new THREE.Mesh(new THREE.CylinderGeometry(0.033 * s, 0.033 * s, 0.025 * s, 14), mat(brass)), 0, 0.325 * s, 0);
-  put(pen, new THREE.Mesh(new THREE.CylinderGeometry(0.028 * s, 0.032 * s, 0.26 * s, 14), mat('#27407c')), 0, 0.465 * s, 0);
-  put(pen, new THREE.Mesh(new THREE.SphereGeometry(0.028 * s, 14, 10), mat(brass)), 0, 0.595 * s, 0);
-  pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.8, 0.3, 0.52).normalize());
-  // Where the signature ends on the 400 × 520 page.
-  put(doc, pen, (244 / 400 - 0.5) * 0.72 * s, (0.5 - 462 / 520) * 0.94 * s, 0.004 * s);
+  put(doc, box(0.76 * s, 0.98 * s, 0.014 * s, '#e8e2d4', 0.8), 0, 0, -0.01 * s);
+  put(doc, uiPlane(contractTex(), 0.75 * s, 0.97 * s, 0.01 * s), 0, 0, 0);
+  put(doc, seal(0.095 * s, '#b3202f'), 0.255 * s, -0.27 * s, 0.006 * s);
+  doc.rotation.set(-0.08, 0.24, -0.07);
+  put(group, doc, 0.6 * s, -0.14 * s, 0.36 * s);
   bob(group, doc);
   return finish(group, 0.12);
 }
@@ -1331,6 +1323,9 @@ function buildWorld(world: FloatWorld) {
       return buildArchive(world);
   }
 }
+
+/** Once open, clicking these objects again goes to their own site. */
+const OPENS_SITE = new Set(['hait']);
 
 type Floater = {
   id: string;
@@ -1474,6 +1469,9 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   const skyDay = { value: 0 };
   const skyColor = { value: new THREE.Color() };
   let starMat: THREE.ShaderMaterial | null = null;
+  /** The intro's box on screen (centre, half size, in clip space) and how far to hush the stars behind it. */
+  const quietBox = { value: new THREE.Vector4(0, 0, 1, 1) };
+  const quiet = { value: 0 };
   const ambient = new THREE.AmbientLight(0x8fa3c4, 0.6);
   const sun = new THREE.DirectionalLight(0xfff1d8, 1.5);
   sun.position.set(6, 10, 8);
@@ -1495,10 +1493,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     const hour = new Date().getHours();
     const part = hour >= 5 && hour < 8 ? 'dawn' : hour >= 8 && hour < 17 ? 'day' : hour >= 17 && hour < 20 ? 'dusk' : 'night';
     const skies = {
-      dawn: { light: 0xe6e3e4, dark: 0x060409, sun: 0xffd9b0 },
-      day: { light: 0xdfe4ee, dark: 0x02040a, sun: 0xfff1d8 },
-      dusk: { light: 0xe2e1ea, dark: 0x06030a, sun: 0xffcf9e },
-      night: { light: 0xd9deea, dark: 0x020308, sun: 0xe6ecff },
+      dawn: { light: 0xeceae4, dark: 0x060409, sun: 0xffd9b0 },
+      day: { light: 0xeceae4, dark: 0x02040a, sun: 0xfff1d8 },
+      dusk: { light: 0xeceae4, dark: 0x06030a, sun: 0xffcf9e },
+      night: { light: 0xeceae4, dark: 0x020308, sun: 0xe6ecff },
     }[part];
     root.dataset.sky = part;
     sun.color.setHex(skies.sun);
@@ -1656,10 +1654,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uRatio: { value: ratio }, uDay: skyDay },
+      uniforms: { uRatio: { value: ratio }, uDay: skyDay, uQuietBox: quietBox, uQuiet: quiet },
       vertexShader: `
         attribute vec3 aTint; attribute float aFlux;
-        uniform float uRatio; uniform float uDay;
+        uniform float uRatio; uniform float uDay; uniform vec4 uQuietBox; uniform float uQuiet;
         varying vec3 vTint; varying float vCore; varying float vHalf; varying float vHalo;
         void main() {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -1670,6 +1668,11 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
           gl_PointSize = vHalf * 2.0;
           float level = min(1.0, 0.16 * pow(aFlux, 0.66));
           vTint = mix(aTint * level, vec3(min(0.62, level * 0.8)), uDay);
+          // A bright star beside small type reads as punctuation, so they fade behind the intro.
+          vec2 off = abs(gl_Position.xy / gl_Position.w - uQuietBox.xy) / uQuietBox.zw;
+          float hush = uQuiet * (1.0 - smoothstep(1.0, 1.25, max(off.x, off.y)));
+          vTint *= 1.0 - 0.88 * hush;
+          vHalo *= 1.0 - hush;
         }`,
       fragmentShader: `
         uniform float uDay;
@@ -1947,7 +1950,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     : -Math.PI / 2 - workSlot;
   let orbitVel = 0;
   let orbitDir = 1;
-  const orbitIdle = 0.000012;
+  const orbitIdle = 0.000035;
   // Wheel speed per pixel of scroll: one mouse notch (~100px) carries about one world over.
   const wheelSpinRate = 0.000006;
   // Until then a wheel spin coasts out even with the pointer resting on a world.
@@ -2617,7 +2620,10 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     }
     if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [data-world-panel], [data-world-rail]')) return;
     const floater = pick(e.clientX, e.clientY);
-    if (floater) openWorld(floater.id);
+    if (floater && floater.id === focusId && OPENS_SITE.has(floater.id)) {
+      const href = floater.world.aspects[aspectIndex]?.links[0]?.href;
+      if (href) window.open(href, '_blank', 'noopener');
+    } else if (floater) openWorld(floater.id);
     else if (focusId) unfocus();
   }, { signal });
   root.addEventListener('pointercancel', () => {
@@ -2685,22 +2691,32 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
   }
 
   let lastHoverAt = 0;
-  view.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch' || (drag && drag.moved >= 5)) return;
+  let hoverLater = 0;
+  function pointAt(e: PointerEvent) {
+    if (!running || (drag && drag.moved >= 5)) return;
+    window.clearTimeout(hoverLater);
     const now = performance.now();
-    if (now - lastHoverAt < 32) return;
+    if (now - lastHoverAt < 32) {
+      // Always check where the pointer came to rest.
+      hoverLater = window.setTimeout(() => pointAt(e), 34);
+      return;
+    }
     lastHoverAt = now;
     if (focusId) {
-      view.style.cursor = 'pointer';
+      view!.style.cursor = 'pointer';
       preview(null);
       return;
     }
     const floater = pick(e.clientX, e.clientY);
     preview(floater?.id ?? null);
-    view.style.cursor = floater ? 'pointer' : onPhone() || !deskMode ? 'default' : 'grab';
+    view!.style.cursor = floater ? 'pointer' : onPhone() || !deskMode ? 'default' : 'grab';
+  }
+  view.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch') pointAt(e);
   }, { signal });
 
   view.addEventListener('pointerleave', () => {
+    window.clearTimeout(hoverLater);
     if (drag) return;
     preview(null);
     view.style.cursor = '';
@@ -2970,6 +2986,15 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       .filter((el) => visibleBox(el))
       .map((el) => el.getBoundingClientRect())
       .map((r) => new DOMRect(r.left - rootRect.left - 6, r.top - rootRect.top - 6, r.width + 12, r.height + 12));
+    const box = intro && !focusId ? visibleBox(intro) : null;
+    if (box) {
+      quietBox.value.set(
+        ((box.left + box.width / 2 - rootRect.left) / rootRect.width) * 2 - 1,
+        1 - ((box.top + box.height / 2 - rootRect.top) / rootRect.height) * 2,
+        (box.width + 24) / rootRect.width,
+        (box.height + 16) / rootRect.height,
+      );
+    }
     labelSize.clear();
     // The intro settles after the entrance, and fonts can move it: refit the orbit to it.
     layoutOrbit();
@@ -3008,9 +3033,32 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     ['work', 'tutoring', 'contract', 'hait', 'localhost', 'projects', 'phonecoding', 'study', 'd22soso', 'play'].map((id, index) => [id, index]),
   );
   const settled = new Set<string>();
+  // Every few seconds one object, and only one, takes a short turn of its own.
+  const soloMs = 2800;
+  let solo: { id: string; at: number } | null = null;
+  let soloLast = '';
+  let soloNext = born + 4200;
+  function pickSolo(now: number) {
+    const quiet = !reduced && !paused && !focusId && !hoverId && !drag && now >= wheelUntil;
+    if (!quiet) {
+      solo = null;
+      soloNext = Math.max(soloNext, now + 1800);
+      return;
+    }
+    if (solo && now - solo.at > soloMs) solo = null;
+    if (solo || now < soloNext) return;
+    const ready = floaters.filter((f) => f.id !== soloLast && f.group.visible && !isYearOff(f));
+    const next = ready[Math.floor(Math.random() * ready.length)];
+    soloNext = now + 5200;
+    if (!next) return;
+    solo = { id: next.id, at: now };
+    soloLast = next.id;
+  }
+  // How far each object has turned to look at the visitor, 0 to 1.
+  const facing = new Map<string, number>();
   function arrive(now: number, index: number) {
     if (skipEnter || focusId) return 1;
-    const u = Math.min(1, Math.max(0, (now - born - 120 - index * 70) / 880));
+    const u = Math.min(1, Math.max(0, (now - born - 120 - index * 60) / (deskMode ? 1240 : 880)));
     return 1 - (1 - u) ** 3;
   }
   if (!skipEnter) {
@@ -3206,7 +3254,11 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     prevFrame = now;
     if (!paused) sceneTime += dtk / 60;
     const t = sceneTime;
-    if (!focusId && !paused && deskMode) {
+    if (hoverId && !focusId && deskMode) {
+      // Pointing at a world holds the view still.
+      targetYaw = yaw;
+      targetPitch = pitch;
+    } else if (!focusId && !paused && deskMode) {
       targetYaw = Math.sin(t * 0.07) * 0.16 + lean.x * 0.075;
       targetPitch = Math.sin(t * 0.05) * 0.05 + lean.y * 0.045;
     } else {
@@ -3267,6 +3319,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       planetHome.y - pitch * 2 - (1 - introK) * 1.6,
       planetZ,
     );
+    quiet.value += ((focusId ? 0 : 1) - quiet.value) * ease(0.08);
     planetMat.uniforms.uSpin.value = 3.6 - t * 0.006;
     const planetLevel = planetMap.done.value * introK;
     planetMat.uniforms.uLevel.value += (planetLevel - planetMat.uniforms.uLevel.value) * ease(0.1);
@@ -3288,15 +3341,24 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
     }
     const slideX = focusId && peek ? (peek / Math.max(root.clientWidth, 1)) * stageFrustum().w : 0;
 
+    pickSolo(now);
     for (const floater of floaters) {
       const k = skipEnter || focusId ? 1 : arrive(now, enterAt.get(floater.id) ?? 0);
       const inspecting = focusId === floater.id;
+      const soloing = solo?.id === floater.id;
+      // Rises and falls smoothly over the turn, so it starts and ends at rest.
+      const turn = soloing ? Math.sin(Math.PI * Math.min(1, (now - solo!.at) / soloMs)) ** 2 : 0;
       const hovering = hoverId === floater.id && !focusId;
       if (!focusId && k < 1) {
         const spread = 1 + (1 - k) * 0.46;
+        // On the ring, each object sweeps round the ellipse into its place.
+        const sweep = deskMode && orbitGeo ? (1 - k) * 0.85 : 0;
+        const flat = orbitGeo ? orbitGeo.ry / orbitGeo.rx : 1;
+        const hx = floater.home.x * Math.cos(sweep) - (floater.home.y / flat) * Math.sin(sweep);
+        const hy = floater.home.x * flat * Math.sin(sweep) + floater.home.y * Math.cos(sweep);
         floater.group.position.set(
-          floater.home.x * spread,
-          floater.home.y * spread - (1 - k) * 0.15,
+          hx * spread,
+          hy * spread - (1 - k) * 0.15,
           floater.home.z - (1 - k) * 2.1,
         );
         floater.anchor.copy(floater.group.position);
@@ -3339,7 +3401,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
         const fy = Math.cos(t * 0.33 + floater.phase * 1.3) * 0.13 * drift;
         // A drag moves the whole carousel with the finger; the phone grid leans with it.
         const nudge = focusId ? slideX : !deskMode ? swipe * 3.4 : 0;
-        floater.group.position.set(floater.anchor.x + fx + nudge, floater.anchor.y + fy, floater.anchor.z);
+        floater.group.position.set(floater.anchor.x + fx + nudge, floater.anchor.y + fy + turn * 0.1, floater.anchor.z);
       }
       const drift = reduced || inspecting || k < 1 ? 0 : focusId ? 0.08 : hovering ? 0.35 : 1;
       let wantScale = floater.homeScale;
@@ -3366,7 +3428,15 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
         floater.group.rotation.y = restY + Math.sin(t * 0.45) * 0.07 + swing;
         floater.group.rotation.z = restZ;
       } else {
-        floater.group.rotation.y = restY + Math.sin(t * 0.25 + floater.phase) * 0.08 * drift + (1 - k) * 0.4 + swing;
+        const rest = restY + Math.sin(t * 0.25 + floater.phase) * 0.08 * drift + (1 - k) * 0.4;
+        // Pointed at, it turns most of the way to the visitor and keeps some depth.
+        const was = facing.get(floater.id) ?? 0;
+        const face = was + ((hovering && !reduced ? 1 : 0) - was) * ease(0.1);
+        facing.set(floater.id, face);
+        const at = floater.group.position;
+        const toViewer = Math.atan2(camera.position.x - at.x, camera.position.z - at.z) - galaxy.rotation.y;
+        const sway = soloing ? Math.sin(((now - solo!.at) / soloMs) * Math.PI * 2) * 0.3 * turn : 0;
+        floater.group.rotation.y = rest + (toViewer - rest) * face * 0.7 + sway + swing;
         floater.group.rotation.z = restZ + Math.sin(t * 0.2 + floater.phase) * 0.03 * drift;
       }
       if (floater.halo) {
@@ -3393,7 +3463,7 @@ export function mountFloat(root: HTMLElement, worlds: FloatWorld[]) {
       const lid = floater.group.userData.lid as THREE.Object3D | undefined;
       if (lid) lid.rotation.x = LID_OPEN + Math.sin(t * 0.5 + floater.phase) * 0.04 * drift;
       const run = floater.group.userData.animate as Animate | undefined;
-      if (run && !paused && floater.group.visible) run(t, Math.min(0.1, dtk / 60), hovering || inspecting);
+      if (run && !paused && floater.group.visible) run(t, Math.min(0.1, dtk / 60), hovering || inspecting || soloing);
     }
     galaxy.updateMatrixWorld(true);
     placeLabels();

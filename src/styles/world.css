@@ -70,6 +70,32 @@ html:not([data-theme='light']) .world-intro::before {
   text-wrap: balance;
 }
 
+/* One title a line. Short windows run them together, wider than the name. */
+.world-intro .kicker span {
+  display: block;
+}
+
+.world-intro .kicker i {
+  display: none;
+}
+
+.world-intro .kicker :is(b, em) {
+  font-style: normal;
+  font-weight: inherit;
+}
+
+@media (min-width: 801px) and (max-height: 760px) {
+  .world-intro .kicker {
+    margin-inline: -12rem;
+    white-space: nowrap;
+  }
+
+  .world-intro .kicker :is(span, i) {
+    display: inline;
+    font-style: normal;
+  }
+}
+
 .world-labels {
   position: absolute;
   inset: 0;
@@ -130,7 +156,7 @@ html:not([data-theme='light']) .world-label::after {
   font: 500 0.75rem/1 var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--cobalt);
 }
 
 .world-label strong {
@@ -221,7 +247,7 @@ html:not([data-theme='light']) .world-label::after {
 }
 
 .world-panel-head .world-find:is(:hover, :focus-visible) {
-  background: var(--accent-dim);
+  background: var(--warm-dim);
   color: var(--ink);
 }
 
@@ -503,7 +529,7 @@ html:not([data-theme='light']) .world-label::after {
 .world-close:hover,
 .world-close:focus-visible {
   color: var(--ink);
-  background: var(--accent-dim);
+  background: var(--warm-dim);
 }
 
 .world-kicker {
@@ -1336,7 +1362,7 @@ html[data-theme='light'] .world-label {
 }
 
 .world.is-orbit .world-label:not(.is-lead, .is-hover, :hover, :focus-visible) {
-  color: color-mix(in srgb, var(--ink) 68%, transparent);
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
 }
 
 .world.is-orbit .world-label:hover small,
@@ -1347,3 +1373,9 @@ html[data-theme='light'] .world-label {
   }
 }
 
+/* Very short windows: the stats give their room to the objects. */
+@media (min-width: 801px) and (max-height: 700px) {
+  .world-proof {
+    display: none;
+  }
+}

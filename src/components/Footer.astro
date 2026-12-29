@@ -1,5 +1,9 @@
 ---
-import { site } from '../data/site';
+import { connectingCaptions, site } from '../data/site';
+
+// On the Captions pages, “Pricing” means the app, not contract rates.
+const onCaptions = Astro.url.pathname.startsWith(connectingCaptions.path);
+const pricing = onCaptions ? `${connectingCaptions.path}pricing/` : '/engage/';
 ---
 
 <footer class="footer wrap">
@@ -15,6 +19,6 @@ import { site } from '../data/site';
     <a href={site.book}>Book a call</a>
     <a href="/experience/">Experience</a>
     <a href="/resume/">Resume</a>
-    <a href="/engage/">Pricing</a>
+    <a href={pricing}>Pricing</a>
   </nav>
 </footer>

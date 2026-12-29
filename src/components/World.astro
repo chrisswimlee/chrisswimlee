@@ -81,7 +81,7 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
       />
     </figure>
     <h1>{nameLead}<em>{overview.accent}</em>{nameTail}</h1>
-    <p class="kicker">{overview.kicker}</p>
+    <p class="kicker">{overview.kicker.split('\n').map((line, i) => <>{i > 0 && <i>{' · '}</i>}<span>{line.split(' · ').map((part, j) => <>{j > 0 && <b>{' · '}</b>}<em>{part}</em></>)}</span></>)}</p>
     <p class="world-intro-lede">{overview.lede}</p>
     <ul class="world-proof">
       {proof.map((item) => <li><strong>{item.value}</strong> {item.label}</li>)}

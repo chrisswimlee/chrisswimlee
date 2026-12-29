@@ -159,15 +159,19 @@ export function mountSky(root: HTMLElement, ground: HTMLElement | null) {
     const cy = near.height / 2;
     const px = cx / tanX;
     const py = cy / tanY;
+    // Behind the words a bright star reads as stray punctuation, so the glow keeps to the margins.
+    const text = document.querySelector('main.wrap, main .wrap');
+    const column = ((text?.clientWidth ?? width) / 2 + 12) * ratio;
     for (const { dir, flux, rgb } of starField(count, spanX, spanY, frame, seeded(seed + 1))) {
       const x = cx + (dir[0] / -dir[2]) * px;
       const y = cy - (dir[1] / -dir[2]) * py;
       // Faint stars fade; bright ones grow. No twinkle: there is no air up here.
       const radius = Math.min(1.5, 0.42 + flux ** 0.5 * 0.13) * ratio;
-      const alpha = Math.min(day ? 0.36 : 0.92, (day ? 0.09 : 0.15) * flux ** 0.62);
+      const hushed = Math.abs(x - cx) < column;
+      const alpha = Math.min(day ? (hushed ? 0.22 : 0.36) : hushed ? 0.34 : 0.92, (day ? 0.09 : 0.15) * flux ** 0.62);
       const [r, g, b] = day ? [0.16, 0.24, 0.38] : rgb;
       const tone = `${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)}`;
-      if (flux > 14 && !day) {
+      if (flux > 14 && !day && !hushed) {
         const halo = ctx.createRadialGradient(x, y, 0, x, y, radius * 6);
         halo.addColorStop(0, `rgba(${tone},0.34)`);
         halo.addColorStop(0.35, `rgba(${tone},0.07)`);
