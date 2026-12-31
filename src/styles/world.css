@@ -412,7 +412,8 @@ html:not([data-theme='light']) .world-label::after {
   justify-content: center;
 }
 
-.world-intro-book:not(:hover) {
+.world-intro-book:not(:hover),
+.world-intro-start:not(:hover) {
   background: color-mix(in srgb, var(--bg) 38%, transparent);
 }
 
@@ -1377,5 +1378,53 @@ html[data-theme='light'] .world-label {
 @media (min-width: 801px) and (max-height: 700px) {
   .world-proof {
     display: none;
+  }
+}
+
+/* Three buttons stay on one row: a little wider than the name on large
+   screens, and without their icons on phones. */
+@media (min-width: 861px) and (min-height: 561px) {
+  .world-intro-actions {
+    flex-wrap: nowrap;
+    margin-inline: -2rem;
+  }
+
+  .world-intro-actions .btn {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .world-intro-actions {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+  }
+
+  .world-intro-actions .btn {
+    padding-inline: clamp(0.5rem, 2.8vw, 0.8rem);
+    font-size: clamp(0.72rem, 3.5vw, 0.82rem);
+    white-space: nowrap;
+  }
+
+  .world-intro-actions .btn svg {
+    display: none;
+  }
+}
+
+/* The longest title line is wider than the smallest phones, and it stretched
+   the buttons past the edge with it. */
+@media (max-width: 360px) {
+  .world-intro .kicker {
+    min-width: 0;
+    font-size: 0.6rem;
+    letter-spacing: 0;
+  }
+
+  .world-intro-actions {
+    min-width: 0;
+  }
+
+  .world-intro-actions .btn {
+    padding-inline: 0.4rem;
   }
 }

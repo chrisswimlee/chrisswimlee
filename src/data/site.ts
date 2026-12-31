@@ -24,6 +24,10 @@ export const site = {
   email: 'suyoung.lee99@gmail.com',
   /** On-site booking page. Galaxy and “Book a call” links open this. */
   book: '/book/',
+  /** On-site project form. */
+  start: '/start/',
+  /** The Google Form behind /start/. */
+  intake: 'https://docs.google.com/forms/d/e/1FAIpQLSe8Qqz4sY0HCFKbQ1pdjQuA-KO1oj5L-L94VXepNdUsmm2hWA/viewform',
   /** Embeddable appointment page. The short calendar.app.google link cannot be framed. */
   schedule:
     'https://calendar.google.com/calendar/appointments/schedules/AcZssZ3yvuzUbyB7qEH0_tjHT46Mcv36EnsX1v9B_pQcyqRkT_uXPUzKFOBYp6_mEWtbdl3U3J3v2LUz',
@@ -42,8 +46,6 @@ export const nav = [
   { href: '/connectingCaptions/', label: 'Captions' },
   { href: '/#localhost', label: 'local-host.ai' },
 ];
-
-export const mail = `mailto:suyoung.lee99@gmail.com?subject=${encodeURIComponent('Pricing — Chris Swim Lee')}&body=${encodeURIComponent('Which tier: scoping call, architecture audit, custom build, complete works, tutoring (hourly or 10 sessions)\n\nWhat you need:\n\nConstraint:\n')}`;
 
 export const commercialMail = `mailto:support@local-host.ai?subject=${encodeURIComponent(
   'Connecting Captions commercial license',
@@ -998,9 +1000,9 @@ const contractGroup: EngageGroup = {
       detail: 'The site, product pages, install, and all the systems work to put it live.',
     },
   ],
-  notes: ['New York or remote.', 'In your email, include the tier and the constraint.'],
-  cta: 'Request a scope',
-  href: mail,
+  notes: ['New York or remote.', 'In the form, name the tier and the constraint.'],
+  cta: 'Start a project',
+  href: site.start,
 };
 
 const tutoringGroup: EngageGroup = {

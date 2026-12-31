@@ -27,7 +27,6 @@ import {
   hero,
   isCaseStudy,
   localHost,
-  mail,
   projectLinks,
   projects,
   record,
@@ -530,7 +529,7 @@ const worlds: WorldSpec[] = [
           'Local AI tools that keep the data on the machine, plus the websites and product pages around them.',
         ],
         links: [
-          { label: 'Request a scope', href: mail },
+          { label: 'Start a project', href: site.start },
           { label: 'Book a call', href: site.book },
           { label: 'Pricing', href: '/engage/#contract' },
         ],
@@ -547,10 +546,10 @@ const worlds: WorldSpec[] = [
               .map((item) => `${item.name}: ${item.price}.`)
               .join(' '),
           ),
-          'New York or remote. Email the tier and the constraint.',
+          'New York or remote. Name the tier and the constraint in the form.',
         ],
         links: [
-          { label: 'Request a scope', href: mail },
+          { label: 'Start a project', href: site.start },
           { label: 'Book a call', href: site.book },
           { label: 'Pricing', href: '/engage/#contract' },
         ],

@@ -23,14 +23,16 @@ a.btn-text {
 }
 
 .btn-solid,
-a.btn-solid {
+a.btn-solid,
+button.btn-solid {
   background: var(--warm);
   border-color: var(--warm);
   color: var(--bg);
 }
 
 .btn-solid:hover,
-a.btn-solid:hover {
+a.btn-solid:hover,
+button.btn-solid:hover {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--bg);

@@ -1,0 +1,213 @@
+/* The project form on /start/. */
+.intake {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 1.4rem;
+  margin-top: 1.8rem;
+  padding: clamp(1.2rem, 4vw, 2.2rem);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  text-shadow: none;
+}
+
+.intake > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.intake > .is-half {
+  grid-column: auto;
+}
+
+.intake-field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.intake-field legend,
+.intake-label {
+  display: block;
+  padding: 0;
+  color: var(--ink);
+  font-size: 1.12rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.intake-field small {
+  margin-left: 0.6rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.intake-hint {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.intake-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.8rem;
+}
+
+.intake-options label {
+  position: relative;
+  cursor: pointer;
+}
+
+.intake-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.intake-options span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.4rem 1.05rem;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 0.98rem;
+  line-height: 1.25;
+}
+
+.intake {
+  --field-line: color-mix(in srgb, var(--ink) 48%, transparent);
+  --wrong: #ff9b8a;
+}
+
+html[data-theme='light'] .intake {
+  --wrong: #a3271a;
+}
+
+.intake-options label:hover span {
+  border-color: var(--warm);
+}
+
+/* The tick keeps the choice readable without the colour. It takes its room
+   from the padding, so picking one never moves the others. */
+.intake-options input:checked + span {
+  border-color: var(--warm);
+  padding-inline: 0.51rem;
+  background: color-mix(in srgb, var(--warm) 26%, transparent);
+}
+
+.intake-options input:checked + span::before {
+  content: '';
+  flex: none;
+  width: 0.38rem;
+  height: 0.7rem;
+  margin: -0.15rem 0.6rem 0 0.1rem;
+  border: solid var(--warm);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.intake-options input:focus-visible + span {
+  outline: 2px solid var(--warm);
+  outline-offset: 3px;
+}
+
+.intake textarea,
+.is-half input {
+  display: block;
+  width: 100%;
+  margin-top: 0.7rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  color: var(--ink);
+  /* 16px or more, or iPhones zoom the page when a field is tapped. */
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.intake textarea {
+  resize: vertical;
+}
+
+.intake textarea:focus-visible,
+.is-half input:focus-visible {
+  border-color: var(--warm);
+  outline: 2px solid var(--warm);
+  outline-offset: 1px;
+}
+
+.is-wrong .intake-options span,
+.is-wrong textarea,
+.is-wrong input {
+  border-color: var(--wrong);
+}
+
+.intake-error,
+.intake-failed {
+  margin: 0.55rem 0 0;
+  color: var(--wrong);
+  font-size: 0.95rem;
+}
+
+.intake-failed {
+  margin: 0;
+}
+
+.intake-failed a {
+  color: inherit;
+}
+
+.intake-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem 1.3rem;
+}
+
+.intake-send p {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.intake-send .btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.intake-status {
+  margin: 0;
+}
+
+.intake-status:empty {
+  display: none;
+}
+
+.start-aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.6rem;
+}
+
+@media (max-width: 640px) {
+  .intake > .is-half {
+    grid-column: 1 / -1;
+  }
+
+  .intake-send .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

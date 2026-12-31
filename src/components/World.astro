@@ -95,6 +95,7 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
         <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="13.5" rx="2.5" /><path d="M6 2v4m8-4v4M3 9h14" /></svg>
         Book a call
       </a>
+      <a class="btn world-intro-start" href={site.start}>Start a project</a>
     </div>
   </div>
 
@@ -150,7 +151,7 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
     <header>
       <p class="kicker">Chrisswimlee</p>
       <h2 class="world-archive-title">The Galaxy</h2>
-      <p>The work, floating around the name. Open a world to read it, or <a href="/book/">book a call</a>.</p>
+      <p>The work, floating around the name. Open a world to read it, <a href="/start/">start a project</a>, or <a href="/book/">book a call</a>.</p>
     </header>
     {
       worlds.map((world) => (

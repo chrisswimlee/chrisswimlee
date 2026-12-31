@@ -1,0 +1,148 @@
+---
+import Layout from '../layouts/Layout.astro';
+import '../styles/start.css';
+import { intakeQuestions } from '../data/intake';
+import { site } from '../data/site';
+---
+
+<Layout
+  title={`Start a project — ${site.name}`}
+  description="Tell Chris Swim Lee what you need help with: a website, AI and automation, IT, or something else. Then pick a time to talk."
+>
+  <main id="main" class="book-page start-page wrap">
+    <p class="kicker">About two minutes</p>
+    <h1>Start a <em>project</em>.</h1>
+    <p class="book-copy">A website, AI, IT, or something you can’t name yet. Tell me what you need, then pick a time to talk.</p>
+
+    <!-- Without JavaScript this posts straight to Google, whose thank-you page links to /book/. -->
+    <form class="intake" method="post" action={site.intake.replace('viewform', 'formResponse')} data-intake data-next={`${site.book}?sent`}>
+      {intakeQuestions.map((q) => {
+        const name = `entry.${q.id}`;
+        const id = `q-${q.id}`;
+        const described = [q.hint && `${id}-hint`, `${id}-error`].filter(Boolean).join(' ');
+        const hint = q.hint && <p class="intake-hint" id={`${id}-hint`}>{q.hint}</p>;
+        const error = <p class="intake-error" id={`${id}-error`} hidden></p>;
+        const optional = q.optional && <small>Optional</small>;
+        const half = q.kind === 'name' || q.kind === 'email';
+        return 'options' in q ? (
+          <fieldset class="intake-field" data-field={q.kind} aria-describedby={described}>
+            <legend>{q.label}{optional}</legend>
+            {hint}
+            <div class="intake-options">
+              {q.options.map((option) => (
+                <label>
+                  <input type={q.kind === 'many' ? 'checkbox' : 'radio'} name={name} value={option} required={q.kind === 'one'} />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+            {error}
+          </fieldset>
+        ) : (
+          <div class:list={['intake-field', half && 'is-half']} data-field={q.kind} data-optional={q.optional}>
+            <label class="intake-label" for={id}>{q.label}{optional}</label>
+            {hint}
+            {q.kind === 'long' ? (
+              <textarea id={id} name={name} rows={q.optional ? 2 : 4} required={!q.optional} aria-describedby={described}></textarea>
+            ) : (
+              <input id={id} name={name} type={q.kind === 'email' ? 'email' : 'text'} autocomplete={q.kind} required aria-describedby={described} />
+            )}
+            {error}
+          </div>
+        );
+      })}
+      <div class="intake-send">
+        <button class="btn btn-solid" type="submit">Send and pick a time</button>
+        <p>Next you’ll choose a time for our call. Your answers are stored in Google Forms.</p>
+      </div>
+      <p class="intake-status" role="status" data-intake-status></p>
+      <p class="intake-failed" role="alert" data-intake-failed hidden>
+        That didn’t go through. Your answers are still here, so try again,{' '}
+        <a href={`${site.intake}?hl=en`} target="_blank" rel="noopener noreferrer">use the Google Form</a>,
+        or <a href={`mailto:${site.email}`}>email me</a>.
+      </p>
+    </form>
+
+    <p class="book-aside start-aside"><a href={site.book}>Skip to booking</a><a href={`mailto:${site.email}`}>Email me instead</a></p>
+  </main>
+</Layout>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-intake]');
+  if (form) {
+    const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const status = form.querySelector<HTMLElement>('[data-intake-status]')!;
+    const failed = form.querySelector<HTMLElement>('[data-intake-failed]')!;
+    const fields = [...form.querySelectorAll<HTMLElement>('[data-field]')];
+    type Control = HTMLInputElement | HTMLTextAreaElement;
+    const controls = (field: HTMLElement) => [...field.querySelectorAll<Control>('input, textarea')];
+
+    const problem = (field: HTMLElement) => {
+      const kind = field.dataset.field;
+      const all = controls(field);
+      if (kind === 'many' || kind === 'one') {
+        if (all.some((c) => (c as HTMLInputElement).checked)) return '';
+        return kind === 'many' ? 'Pick at least one.' : 'Pick one.';
+      }
+      const value = all[0].value.trim();
+      if (!value) return 'optional' in field.dataset ? '' : 'Please fill this in.';
+      if (kind === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(value)) return 'Check this email address.';
+      return '';
+    };
+
+    const check = (field: HTMLElement) => {
+      const message = problem(field);
+      const error = field.querySelector<HTMLElement>('.intake-error')!;
+      error.textContent = message;
+      error.hidden = !message;
+      field.classList.toggle('is-wrong', Boolean(message));
+      controls(field).forEach((c) => (message ? c.setAttribute('aria-invalid', 'true') : c.removeAttribute('aria-invalid')));
+      return !message;
+    };
+
+    form.noValidate = true;
+    fields.forEach((field) =>
+      field.addEventListener('input', () => field.classList.contains('is-wrong') && check(field)),
+    );
+
+    const setBusy = (busy: boolean) => {
+      button.disabled = busy;
+      button.textContent = busy ? 'Sending…' : 'Send and pick a time';
+    };
+    // Coming back from the booking page restores this one as it was left.
+    addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
+      setBusy(false);
+      status.textContent = '';
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (button.disabled) return;
+      failed.hidden = true;
+      const wrong = fields.filter((field) => !check(field));
+      if (wrong.length) {
+        controls(wrong[0])[0].focus({ preventScroll: true });
+        wrong[0].scrollIntoView({ block: 'center' });
+        return;
+      }
+      const body = new URLSearchParams();
+      new FormData(form).forEach((value, key) => {
+        const text = String(value).trim();
+        if (text) body.append(key, text);
+      });
+      setBusy(true);
+      try {
+        // Google sends no CORS headers, so the reply can't be read. A dropped
+        // connection still rejects, and then the answers stay on the page.
+        await fetch(form.action, { method: 'POST', mode: 'no-cors', body, signal: AbortSignal.timeout(20000) });
+      } catch {
+        setBusy(false);
+        failed.hidden = false;
+        return;
+      }
+      status.textContent = 'Got it. Taking you to my calendar…';
+      location.assign(form.dataset.next!);
+    });
+  }
+</script>

@@ -1328,9 +1328,19 @@ html[data-theme='light'] .nav-theme .to-dark {
 }
 
 .book-copy {
+  text-wrap: balance;
   max-width: 38ch;
   color: var(--muted);
   font-size: 1.05rem;
+}
+
+.book-sent {
+  margin: 1.2rem 0 0;
+  padding: 0.85rem 1.1rem;
+  border: 1px solid var(--warm);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--warm) 14%, var(--surface));
+  text-shadow: none;
 }
 
 .book-stage {

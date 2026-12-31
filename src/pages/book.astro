@@ -10,7 +10,16 @@ import { site } from '../data/site';
   <main id="main" class="book-page wrap">
     <p class="kicker">60 minutes · Google Meet</p>
     <h1>Book a <em>call</em>.</h1>
-    <p class="book-copy">Pick a time. Google adds the Meet link after you book.</p>
+    <p class="book-copy" data-intro>Pick a time. Google adds the Meet link after you book.</p>
+    <p class="book-sent" data-sent hidden><strong>Got it, thanks.</strong> Last step: pick a time, and Google adds the Meet link.</p>
+    <script is:inline>
+      // /start/ sends people here with ?sent. Drop it, so a reload or a shared link is clean.
+      if (new URLSearchParams(location.search).has('sent')) {
+        document.querySelector('[data-sent]').hidden = false;
+        document.querySelector('[data-intro]').hidden = true;
+        history.replaceState(null, '', location.pathname);
+      }
+    </script>
     <div class="book-stage">
       <p class="book-stage-bar">
         <span><i aria-hidden="true"></i>Times are live</span>
